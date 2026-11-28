@@ -247,6 +247,22 @@ $pdo = $db->getPdo();
 
 ## 8. ใช้งานกับ Model (แนวทางที่แนะนำ)
 
+ลำดับการเลือกใช้งานในโปรเจกต์:
+
+1. ใช้ `Model::query()->...` เป็นค่าเริ่มต้น (มาตรฐานเดียวกันแบบ chain)
+2. ใช้ `QueryBuilder` ตรง เมื่อไม่ได้ผูกกับ Model โดยตรง
+3. ใช้ `Database` + SQL ดิบ เมื่อ query ซับซ้อนเฉพาะทางหรือทำงานระดับ schema/maintenance
+
+ตัวอย่างมาตรฐานแบบ chain:
+
+```php
+$users = User::query()
+    ->where('status', '=', 'active')
+    ->orderBy('id', 'DESC')
+    ->limit(20)
+    ->get();
+```
+
 ตัวอย่าง `UserModel`:
 
 ```php

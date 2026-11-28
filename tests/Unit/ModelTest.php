@@ -140,6 +140,24 @@ SQL
         $this->assertStringContainsString('OFFSET 2', $sql);
     }
 
+    public function testModelStaticChainMethodsForDistinctRightJoinAndWhereRaw()
+    {
+        $driver = Database::getInstance()->getDriverName();
+        $sql = TestModel::distinct()
+            ->select('test_models.id')
+            ->rightJoin('test_models as tm2', 'test_models.id', '=', 'tm2.id')
+            ->whereRaw('tm2.id > ?', [0])
+            ->toSql();
+
+        $this->assertStringContainsString('SELECT DISTINCT `test_models`.`id`', $sql);
+        if ($driver === 'sqlite') {
+            $this->assertStringContainsString('FROM `test_models` AS `tm2` LEFT JOIN `test_models`', $sql);
+        } else {
+            $this->assertStringContainsString('RIGHT JOIN `test_models` AS `tm2`', $sql);
+        }
+        $this->assertStringContainsString('(tm2.id > :p1)', $sql);
+    }
+
     public function testWhereOrWhereAndNullChecksInSql()
     {
         $sql = TestModel::where('name', '=', 'Alice')

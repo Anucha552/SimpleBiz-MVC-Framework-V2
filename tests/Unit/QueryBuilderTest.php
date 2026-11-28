@@ -80,6 +80,27 @@ class QueryBuilderTest extends TestCase
         $this->assertStringContainsString('LEFT JOIN `comments` ON `posts`.`id` = `comments`.`post_id`', $sql);
     }
 
+    public function testRightJoinToSql()
+    {
+        $db = $this->createMock(Database::class);
+        $db->method('getDriverName')->willReturn('mysql');
+        $qb = new QueryBuilder($db, 'users');
+
+        $sql = $qb->rightJoin('teams', 'users.team_id', '=', 'teams.id')->toSql();
+        $this->assertStringContainsString('RIGHT JOIN `teams` ON `users`.`team_id` = `teams`.`id`', $sql);
+    }
+
+    public function testRightJoinFallsBackToLeftJoinOnSqlite()
+    {
+        $db = $this->createMock(Database::class);
+        $db->method('getDriverName')->willReturn('sqlite');
+        $qb = new QueryBuilder($db, 'users');
+
+        $sql = $qb->rightJoin('teams', 'users.team_id', '=', 'teams.id')->toSql();
+        $this->assertStringContainsString('FROM `teams` LEFT JOIN `users` ON `users`.`team_id` = `teams`.`id`', $sql);
+        $this->assertStringNotContainsString('RIGHT JOIN', $sql);
+    }
+
     public function testInsertAndInsertGetIdUsesLastInsertId()
     {
         $db = $this->createMock(Database::class);
@@ -139,6 +160,15 @@ class QueryBuilderTest extends TestCase
 
         $sql = $qb->select(new RawExpression('COUNT(*) as total'))->toSql();
         $this->assertStringContainsString('SELECT COUNT(*) as total FROM `t`', $sql);
+    }
+
+    public function testDistinctToSql()
+    {
+        $db = $this->createMock(Database::class);
+        $qb = new QueryBuilder($db, 'users');
+
+        $sql = $qb->distinct()->select('email')->toSql();
+        $this->assertStringContainsString('SELECT DISTINCT `email` FROM `users`', $sql);
     }
 
     public function testClearResetsPlaceholderCounter()
@@ -276,6 +306,33 @@ class QueryBuilderTest extends TestCase
         $this->assertStringContainsString('`name` = :p1', $sql);
     }
 
+    public function testWhereRawWithPositionalBindings()
+    {
+        $db = $this->createMock(Database::class);
+        $qb = new QueryBuilder($db, 'users');
+
+        $sql = $qb->whereRaw('score > ? AND active = ?', [80, 1])->toSql();
+        $this->assertStringContainsString('(score > :p1 AND active = :p2)', $sql);
+    }
+
+    public function testWhereRawWithNamedBindings()
+    {
+        $db = $this->createMock(Database::class);
+        $qb = new QueryBuilder($db, 'users');
+
+        $sql = $qb->whereRaw('score > :min_score', ['min_score' => 50])->toSql();
+        $this->assertStringContainsString('(score > :p1)', $sql);
+    }
+
+    public function testWhereRawThrowsWhenBindingsDoNotMatch()
+    {
+        $this->expectException(\RuntimeException::class);
+
+        $db = $this->createMock(Database::class);
+        $qb = new QueryBuilder($db, 'users');
+        $qb->whereRaw('score > ? AND active = ?', [99]);
+    }
+
     public function testOrWhereCallableNestedGeneratesExpectedSql()
     {
         $db = $this->createMock(Database::class);
@@ -395,5 +452,44 @@ class QueryBuilderTest extends TestCase
         $pBindings->setValue($qb, ['p1' => 'x', 'p3' => 'y']);
         $mValidate->invokeArgs($qb, ['SELECT :p1, :p2']);
         $this->assertTrue(true); // reached without exception
+    }
+
+    public function testAggregateHelpers()
+    {
+        $db = $this->createMock(Database::class);
+        $db->expects($this->exactly(3))
+            ->method('fetchAll')
+            ->willReturnOnConsecutiveCalls(
+                [['aggregate_value' => '7']],
+                [['aggregate_value' => '100.50']],
+                [['aggregate_value' => '88.25']]
+            );
+
+        $qb = new QueryBuilder($db, 'orders');
+        $this->assertSame(7, $qb->count());
+        $this->assertSame(100.5, $qb->sum('total'));
+        $this->assertSame(88.25, $qb->avg('total'));
+    }
+
+    public function testPaginateReturnsMetaAndData()
+    {
+        $db = $this->createMock(Database::class);
+        $db->expects($this->exactly(2))
+            ->method('fetchAll')
+            ->willReturnOnConsecutiveCalls(
+                [['aggregate_value' => '3']],
+                [['id' => 2], ['id' => 3]]
+            );
+
+        $qb = new QueryBuilder($db, 'users');
+        $page = $qb->orderBy('id')->paginate(2, 2);
+
+        $this->assertSame(3, $page['meta']['total']);
+        $this->assertSame(2, $page['meta']['per_page']);
+        $this->assertSame(2, $page['meta']['current_page']);
+        $this->assertSame(2, $page['meta']['last_page']);
+        $this->assertSame(3, $page['meta']['from']);
+        $this->assertSame(3, $page['meta']['to']);
+        $this->assertCount(2, $page['data']);
     }
 }

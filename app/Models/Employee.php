@@ -12,7 +12,7 @@ namespace App\Models;
 use App\Core\Model;
 
 class Employee extends Model
-    {
+{
     /**
      * ชื่อตารางในฐานข้อมูล
      */
@@ -64,7 +64,7 @@ class Employee extends Model
      */
     public function getAllEmployees(): array
     {
-        return static::select()->get(); // ดึงข้อมูลพนักงานทั้งหมด
+        return static::query()->get();
     }
 
     /**
@@ -72,7 +72,7 @@ class Employee extends Model
      */
     public function createEmployee(array $data): int
     {
-        return static::create($data); // ใช้เมธอด create() ของ Model เพื่อบันทึกข้อมูลพนักงานใหม่
+        return static::query()->insertGetId($data);
     }
 
     /**
@@ -80,13 +80,11 @@ class Employee extends Model
      */
     public function getEmployeeById(int $id): ?array
     {
-        $sql = static::query()
+        return static::query()
             ->select()
-            ->join('departments', 'employees.department_id', '=', 'departments.id') // เชื่อมตาราง departments เพื่อดึงชื่อแผนก
+            ->join('departments', 'employees.department_id', '=', 'departments.id')
             ->where('employees.id', '=', $id)
-            ->first(); // ดึงข้อมูลพนักงานตาม ID ที่ส่งมา
-
-        return $sql; 
+            ->first();
     }
 
     /**
@@ -94,8 +92,9 @@ class Employee extends Model
      */
     public function updateEmployee(int $id, array $data): int
     {
-        $dql = static::query()->where('id', '=', $id)->update($data); // ใช้เมธอด update() ของ QueryBuilder เพื่ออัพเดตข้อมูลพนักงานตาม ID ที่ส่งมา
-        return $dql;
+        return static::query()
+            ->where('id', '=', $id)
+            ->update($data);
     }
 
     /**
@@ -103,7 +102,6 @@ class Employee extends Model
     */
     public function deleteEmployee(int $id): int
     {
-        // ใช้เมธอด delete() ของ QueryBuilder เพื่อทำการลบพนักงานตาม ID ที่ส่งมา
         return static::query()->where('id', '=', $id)->delete();
     }
 
@@ -112,16 +110,12 @@ class Employee extends Model
      */
     public function searchEmployees(string $keyword): array
     {
-        $sql = static::query()
+        return static::query()
             ->select()
             ->where('first_name', 'LIKE', '%' . $keyword . '%')
             ->orWhere('last_name', 'LIKE', '%' . $keyword . '%')
             ->orWhere('email', 'LIKE', '%' . $keyword . '%')
             ->orWhere('phone', 'LIKE', '%' . $keyword . '%')
-            ->get(); // ดึงข้อมูลพนักงานที่ตรงกับคำค้นหา
-
-        return $sql;
+            ->get();
     }
-
-
 }

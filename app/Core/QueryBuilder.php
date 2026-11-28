@@ -46,6 +46,7 @@ class QueryBuilder
      * columns: รายชื่อคอลัมน์ที่ต้องการเลือกในคำสั่ง SELECT โดยสามารถเป็น array หรือ string ที่คั่นด้วยเครื่องหมายจุลภาค (,) และรองรับการใช้ RawExpression เพื่อใส่คำสั่ง SQL ดิบได้
      */
     protected array|string $columns = ['*'];
+    protected bool $distinct = false;
 
     /**
      * wheres: รายการเงื่อนไขที่ใช้ในคำสั่ง WHERE โดยเก็บเป็น array ของ associative array ที่มีคีย์ 'boolean' (เช่น 'AND', 'OR') และ 'sql' (คำสั่ง SQL ของเงื่อนไขนั้น)
@@ -139,6 +140,23 @@ class QueryBuilder
             // แยก string ที่คั่นด้วยเครื่องหมายจุลภาคและ trim แต่ละคอลัมน์
             $this->columns = array_map('trim', explode(',', (string)$columns));
         }
+        return $this;
+    }
+
+    /**
+     * ฟังก์ชัน distinct ที่ใช้กำหนดว่าคำสั่ง SELECT จะคืนค่าแบบไม่ซ้ำหรือไม่
+     * จุดประสงค์: เพื่อให้สามารถสลับเปิด/ปิด DISTINCT ได้ตามเงื่อนไขของ query ที่กำลังสร้าง
+     * ตัวอย่างการใช้งาน:
+     * ```php
+     * $query->distinct()->select('email')->get(); // SELECT DISTINCT `email` FROM `table`
+     * ```
+     *
+     * @param bool $distinct ค่า true เพื่อเปิด DISTINCT และ false เพื่อปิด
+     * @return static คืนค่า instance ของ QueryBuilder เพื่อ chain ต่อ
+     */
+    public function distinct(bool $distinct = true): static
+    {
+        $this->distinct = $distinct;
         return $this;
     }
 
@@ -343,6 +361,61 @@ class QueryBuilder
     }
 
     /**
+     * ฟังก์ชัน whereRaw ที่ใช้เพิ่มเงื่อนไข SQL ดิบเข้าไปใน WHERE clause พร้อมรองรับการ bind ค่าแบบปลอดภัย
+     * จุดประสงค์: เพื่อรองรับเงื่อนไขที่เมธอด where ปกติไม่ครอบคลุม เช่น expression พิเศษหรือฟังก์ชัน SQL ที่ซับซ้อน
+     * หมายเหตุ: whereRaw เป็น SQL ดิบ จึงต้องเขียน syntax ให้เข้ากับฐานข้อมูลที่ใช้งาน (MySQL/SQLite)
+     * ตัวอย่างการใช้งาน:
+     * ```php
+     * $query->whereRaw('score > ? AND status = ?', [80, 'active'])->get();
+     * $query->whereRaw('score > :min_score', ['min_score' => 50])->get();
+     * ```
+     *
+     * @param string $sql SQL เงื่อนไขดิบ
+     * @param array $bindings ค่าที่ต้อง bind ให้กับ placeholder ใน SQL
+     * @return static คืนค่า instance ของ QueryBuilder เพื่อ chain ต่อ
+     */
+    public function whereRaw(string $sql, array $bindings = []): static
+    {
+        $resolvedSql = $sql;
+
+        if (!empty($bindings)) {
+            if (array_is_list($bindings)) {
+                foreach ($bindings as $value) {
+                    $placeholder = $this->makePlaceholder();
+                    $resolvedSql = preg_replace('/\?/', ':' . $placeholder, $resolvedSql, 1, $count);
+                    if ($count !== 1) {
+                        throw new RuntimeException('whereRaw binding count does not match ? placeholders.');
+                    }
+                    $this->bindings[$placeholder] = $value;
+                }
+
+                if (str_contains($resolvedSql, '?')) {
+                    throw new RuntimeException('whereRaw binding count does not match ? placeholders.');
+                }
+            } else {
+                foreach ($bindings as $key => $value) {
+                    $name = ltrim((string) $key, ':');
+                    if ($name === '') {
+                        throw new RuntimeException('whereRaw named binding key must not be empty.');
+                    }
+
+                    $placeholder = $this->makePlaceholder();
+                    $pattern = '/:' . preg_quote($name, '/') . '\b/';
+                    $resolvedSql = preg_replace($pattern, ':' . $placeholder, $resolvedSql, 1, $count);
+                    if ($count !== 1) {
+                        throw new RuntimeException("whereRaw named placeholder :{$name} not found in SQL.");
+                    }
+
+                    $this->bindings[$placeholder] = $value;
+                }
+            }
+        }
+
+        $this->wheres[] = ['boolean' => 'AND', 'sql' => '(' . $resolvedSql . ')'];
+        return $this;
+    }
+
+    /**
      * ฟังก์ชัน join ที่ใช้สร้างการ join ตารางในคำสั่ง SQL โดยรับค่าเป็นชื่อ table ที่ต้องการ join และเงื่อนไขการ join ที่ประกอบด้วย column แรก, operator, และ column ที่สอง โดยจะสร้างคำสั่ง SQL สำหรับการ join และเพิ่มเข้าไปในรายการ joins ของ QueryBuilder
      * จุดประสงค์: เพื่อให้สามารถสร้างการ join ตารางในคำสั่ง SQL ได้อย่างสะดวก โดยการรับค่าเป็นชื่อ table ที่ต้องการ join และเงื่อนไขการ join ที่ประกอบด้วย column แรก, operator, และ column ที่สอง โดยจะสร้างคำสั่ง SQL สำหรับการ join และเพิ่มเข้าไปในรายการ joins ของ QueryBuilder เช่น $query->join('posts', 'users.id', '=', 'posts.user_id')->get()
      * ตัวอย่างการใช้งาน:
@@ -385,6 +458,40 @@ class QueryBuilder
         $firstSql = $this->formatIdentifierOrRaw($first);
         $secondSql = $this->formatIdentifierOrRaw($second);
         $this->joins[] = ['type' => 'LEFT', 'sql' => "LEFT JOIN $tbl ON $firstSql $operator $secondSql"];
+        return $this;
+    }
+
+    /**
+     * ฟังก์ชัน rightJoin ที่ใช้สร้างการ join ตารางแบบ RIGHT JOIN
+     * จุดประสงค์: เพื่อดึงข้อมูลโดยคงแถวจากตารางที่ join ทางขวาไว้ทั้งหมดตามเงื่อนไขที่กำหนด
+     * ตัวอย่างการใช้งาน:
+     * ```php
+     * $query->rightJoin('teams', 'users.team_id', '=', 'teams.id')->get();
+     * ```
+     *
+     * @param string $table ชื่อตารางที่ต้องการ join
+     * @param string $first คอลัมน์ด้านซ้ายของเงื่อนไข ON
+     * @param string $operator ตัวดำเนินการเปรียบเทียบ
+     * @param string $second คอลัมน์ด้านขวาของเงื่อนไข ON
+     * @return static คืนค่า instance ของ QueryBuilder เพื่อ chain ต่อ
+     */
+    public function rightJoin(string $table, string $first, string $operator, string $second): static
+    {
+        if ($this->shouldEmulateRightJoinForSqlite()) {
+            $originalTable = $this->table;
+            $this->table = $table;
+
+            $fromOriginal = $this->escapeIdentifier($originalTable);
+            $firstSql = $this->formatIdentifierOrRaw($first);
+            $secondSql = $this->formatIdentifierOrRaw($second);
+            $this->joins[] = ['type' => 'LEFT', 'sql' => "LEFT JOIN $fromOriginal ON $firstSql $operator $secondSql"];
+            return $this;
+        }
+
+        $tbl = $this->escapeIdentifier($table);
+        $firstSql = $this->formatIdentifierOrRaw($first);
+        $secondSql = $this->formatIdentifierOrRaw($second);
+        $this->joins[] = ['type' => 'RIGHT', 'sql' => "RIGHT JOIN $tbl ON $firstSql $operator $secondSql"];
         return $this;
     }
 
@@ -580,6 +687,105 @@ class QueryBuilder
     {
         $this->where('id', '=', $id);
         return $this->first();
+    }
+
+    /**
+     * ฟังก์ชัน count สำหรับนับจำนวนแถวตามเงื่อนไขปัจจุบันของ query
+     * จุดประสงค์: เพื่อคืนค่าจำนวน record ในรูปแบบ integer ที่นำไปใช้ต่อได้ทันที
+     *
+     * @param string|RawExpression $column คอลัมน์ที่ใช้นับ ค่าเริ่มต้นเป็น *
+     * @return int จำนวนแถวที่นับได้
+     */
+    public function count(string|RawExpression $column = '*'): int
+    {
+        return (int) ($this->runAggregate('COUNT', $column) ?? 0);
+    }
+
+    /**
+     * ฟังก์ชัน sum สำหรับหาผลรวมของคอลัมน์ตามเงื่อนไขปัจจุบัน
+     * จุดประสงค์: เพื่อสรุปยอดรวมและคืนค่าเป็นตัวเลขที่พร้อมใช้งานต่อ
+     *
+     * @param string|RawExpression $column คอลัมน์ที่ต้องการหาผลรวม
+     * @return int|float|null
+     */
+    public function sum(string|RawExpression $column): int|float|null
+    {
+        return $this->normalizeNumericAggregate($this->runAggregate('SUM', $column));
+    }
+
+    /**
+     * ฟังก์ชัน avg สำหรับหาค่าเฉลี่ยของคอลัมน์ตามเงื่อนไขปัจจุบัน
+     * จุดประสงค์: เพื่อใช้คำนวณค่าเฉลี่ยโดยไม่ต้องเขียน SQL aggregate เองทุกครั้ง
+     *
+     * @param string|RawExpression $column คอลัมน์ที่ต้องการหาเฉลี่ย
+     * @return int|float|null
+     */
+    public function avg(string|RawExpression $column): int|float|null
+    {
+        return $this->normalizeNumericAggregate($this->runAggregate('AVG', $column));
+    }
+
+    /**
+     * ฟังก์ชัน min สำหรับหาค่าต่ำสุดของคอลัมน์ตามเงื่อนไขปัจจุบัน
+     * จุดประสงค์: เพื่อดึงค่าต่ำสุดจากผลลัพธ์ที่กรองไว้แล้ว
+     *
+     * @param string|RawExpression $column คอลัมน์ที่ต้องการหาค่าต่ำสุด
+     * @return int|float|string|null
+     */
+    public function min(string|RawExpression $column): int|float|string|null
+    {
+        return $this->runAggregate('MIN', $column);
+    }
+
+    /**
+     * ฟังก์ชัน max สำหรับหาค่าสูงสุดของคอลัมน์ตามเงื่อนไขปัจจุบัน
+     * จุดประสงค์: เพื่อดึงค่าสูงสุดจากผลลัพธ์ที่กรองไว้แล้ว
+     *
+     * @param string|RawExpression $column คอลัมน์ที่ต้องการหาค่าสูงสุด
+     * @return int|float|string|null
+     */
+    public function max(string|RawExpression $column): int|float|string|null
+    {
+        return $this->runAggregate('MAX', $column);
+    }
+
+    /**
+     * ฟังก์ชัน paginate สำหรับแบ่งผลลัพธ์ออกเป็นหน้า พร้อมข้อมูล meta สำหรับแสดงผลบน UI
+     * จุดประสงค์: เพื่อให้การดึงข้อมูลแบบ list page ทำได้ง่ายและสม่ำเสมอในรูปแบบเดียวกัน
+     * ตัวอย่างการใช้งาน:
+     * ```php
+     * $page = $query->orderBy('id')->paginate(20, 2);
+     * ```
+     *
+     * @param int $perPage จำนวนรายการต่อหน้า
+     * @param int $page หน้าปัจจุบัน (เริ่มที่ 1)
+     * @return array โครงสร้าง ['data' => ..., 'meta' => ...]
+     */
+    public function paginate(int $perPage = 15, int $page = 1): array
+    {
+        if ($perPage < 1) {
+            throw new RuntimeException('perPage must be >= 1.');
+        }
+        if ($page < 1) {
+            throw new RuntimeException('page must be >= 1.');
+        }
+
+        $total = (clone $this)->count('*');
+        $offset = ($page - 1) * $perPage;
+        $data = (clone $this)->limit($perPage)->offset($offset)->get();
+        $lastPage = max(1, (int) ceil($total / $perPage));
+
+        return [
+            'data' => $data,
+            'meta' => [
+                'total' => $total,
+                'per_page' => $perPage,
+                'current_page' => $page,
+                'last_page' => $lastPage,
+                'from' => $total === 0 ? 0 : $offset + 1,
+                'to' => $total === 0 ? 0 : min($offset + $perPage, $total),
+            ],
+        ];
     }
 
     /**
@@ -827,7 +1033,8 @@ class QueryBuilder
             }
             $cols[] = $this->escapeIdentifier($c);
         }
-        $sql = sprintf('SELECT %s FROM %s', implode(', ', $cols), $this->escapeIdentifier($this->table));
+        $selectPrefix = $this->distinct ? 'DISTINCT ' : '';
+        $sql = sprintf('SELECT %s%s FROM %s', $selectPrefix, implode(', ', $cols), $this->escapeIdentifier($this->table));
 
         if (!empty($this->joins)) {
             foreach ($this->joins as $j) {
@@ -879,6 +1086,7 @@ class QueryBuilder
     public function clear(): void
     {
         $this->columns = ['*'];
+        $this->distinct = false;
         $this->wheres = [];
         $this->joins = [];
         $this->groups = [];
@@ -1075,6 +1283,61 @@ class QueryBuilder
             $parts[] = $prefix . $h['sql'];
         }
         return implode('', $parts);
+    }
+
+    /**
+     * ฟังก์ชัน runAggregate สำหรับสร้างและรัน aggregate query (COUNT/SUM/AVG/MIN/MAX) จากเงื่อนไขปัจจุบัน
+     * จุดประสงค์: เพื่อรวม logic ของ aggregate ไว้ศูนย์กลาง ลดโค้ดซ้ำในเมธอดนับ/รวม/เฉลี่ย/ค่าน้อยสุด/ค่ามากสุด
+     *
+     * @param string $function ชื่อฟังก์ชัน aggregate เช่น COUNT, SUM, AVG, MIN, MAX
+     * @param string|RawExpression $column คอลัมน์ที่ใช้คำนวณ
+     * @return int|float|string|null ค่าที่ฐานข้อมูลคืนกลับ
+     */
+    protected function runAggregate(string $function, string|RawExpression $column): int|float|string|null
+    {
+        $columnSql = $column instanceof RawExpression
+            ? $column->getValue()
+            : ($column === '*' ? '*' : $this->formatIdentifierOrRaw($column));
+
+        $aggregateQuery = clone $this;
+        $aggregateQuery->columns = [new RawExpression(sprintf('%s(%s) AS aggregate_value', strtoupper($function), $columnSql))];
+        $aggregateQuery->orders = [];
+        $aggregateQuery->limit = null;
+        $aggregateQuery->offset = null;
+        $aggregateQuery->distinct = false;
+
+        $row = $aggregateQuery->first();
+        return $row['aggregate_value'] ?? null;
+    }
+
+    /**
+     * ฟังก์ชัน normalizeNumericAggregate สำหรับแปลงค่าผลลัพธ์ aggregate ให้เป็นชนิดตัวเลขที่เหมาะสม
+     * จุดประสงค์: เพื่อ normalize ค่าที่ฐานข้อมูลส่งกลับ (เช่น string ตัวเลข) ให้เป็น int/float ก่อนส่งต่อผู้ใช้เมธอด
+     *
+     * @param mixed $value ค่า aggregate ดิบจากฐานข้อมูล
+     * @return int|float|null
+     */
+    protected function normalizeNumericAggregate(mixed $value): int|float|null
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        if (is_int($value) || is_float($value)) {
+            return $value;
+        }
+
+        if (is_numeric($value)) {
+            return str_contains((string) $value, '.') ? (float) $value : (int) $value;
+        }
+
+        return null;
+    }
+
+    protected function shouldEmulateRightJoinForSqlite(): bool
+    {
+        $driver = strtolower((string) $this->db->getDriverName());
+        return $driver === 'sqlite';
     }
 }
 

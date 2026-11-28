@@ -47,12 +47,13 @@ Model::setConnection(Database::getInstance());
 
 ## 3. อ่านข้อมูล
 
-`get()` คืนค่าเป็น array ของแถว และ `first()` / `find()` คืนค่าเป็น array ของแถวหรือ `null` ไม่ได้คืน Model object
+`get()` คืนค่าเป็น array ของแถว และ `first()` / `find()` คืนค่าเป็น array ของแถวหรือ `null` ไม่ได้คืน Model object  
+แนวทางมาตรฐานของโปรเจกต์: เริ่มจาก `Model::query()` แล้ว chain ต่อ
 
 ```php
 $users = User::query()->get();
-$admins = User::where('role', '=', 'admin')->get();
-$firstAdmin = User::where('role', '=', 'admin')->first();
+$admins = User::query()->where('role', '=', 'admin')->get();
+$firstAdmin = User::query()->where('role', '=', 'admin')->first();
 $user = User::find(1); // ใช้ค่า $primaryKey ของ Model
 ```
 
@@ -62,7 +63,8 @@ $user = User::find(1); // ใช้ค่า $primaryKey ของ Model
 $users = User::whereIn('status', ['active', 'pending'])->get();
 $users = User::query()->whereNull('verified_at')->get();
 $users = User::query()->whereNotNull('email')->get();
-$users = User::where('status', '=', 'active')
+$users = User::query()->whereRaw('score > ? AND status = ?', [80, 'active'])->get();
+$users = User::query()->where('status', '=', 'active')
     ->where('role', '=', 'member')
     ->orderBy('name')
     ->limit(20)
@@ -90,7 +92,7 @@ $id = User::create([
 ### Update
 
 ```php
-$affectedRows = User::where('id', '=', $id)->update([
+$affectedRows = User::query()->where('id', '=', $id)->update([
     'name' => 'John Smith',
 ]);
 ```
@@ -130,9 +132,11 @@ User::withTrashed()->where('id', '=', $id)->forceDelete();
 
 - เลือกและอ่าน: `select()`, `get()`, `first()`, `find()`
 - เงื่อนไข: `where()`, `orWhere()`, `whereIn()`, `whereNull()`, `whereNotNull()`
-- join: `join()`, `leftJoin()`
+- SQL เฉพาะจุด: `whereRaw()` (พร้อม bindings)
+- join: `join()`, `leftJoin()`, `rightJoin()`
 - จัดกลุ่มและเรียง: `groupBy()`, `having()`, `orHaving()`, `orderBy()`
-- จำกัดผลลัพธ์: `limit()`, `offset()`
+- จำกัดผลลัพธ์: `distinct()`, `limit()`, `offset()`, `paginate()`
+- aggregate: `count()`, `sum()`, `avg()`, `min()`, `max()`
 - เขียนข้อมูล: `insert()`, `insertGetId()`, `update()`, `delete()`
 - transaction: `beginTransaction()`, `commit()`, `rollback()`
 - อื่น ๆ: `toSql()`, `clear()`, `setLoggingEnabled()`
@@ -152,9 +156,16 @@ $usersWithProfiles = User::query()
     ->leftJoin('profiles', 'users.id', '=', 'profiles.user_id')
     ->where('users.status', '=', 'active')
     ->get();
+
+$stats = User::query()->where('status', '=', 'active')->count();
+
+$page = User::query()
+    ->where('status', '=', 'active')
+    ->orderBy('id', 'ASC')
+    ->paginate(20, 1);
 ```
 
-เมธอด `select()`, `where()`, `orWhere()`, `whereIn()`, `whereNull()`, `orderBy()`, `limit()` และ `offset()` มี static shortcut บน Model ด้วย ส่วนเมธอดอื่นเรียกผ่าน `Model::query()` หรือ `Model::withTrashed()`
+เมธอดบางตัวมี static shortcut บน Model เพื่อ backward compatibility แต่แนวทางหลักให้ใช้ `Model::query()` หรือ `Model::withTrashed()` เป็นจุดเริ่มต้นเสมอ เพื่อให้รูปแบบ query สอดคล้องกันทั้งโปรเจกต์
 
 `Model::find()` ใช้ `$primaryKey` ที่กำหนดใน Model ส่วน `find()` ของ `QueryBuilder` ทั่วไปใช้คอลัมน์ `id`
 
@@ -173,6 +184,7 @@ $users = $query->where('status', '=', 'active')->get();
 - ค่าข้อมูลในเงื่อนไขและข้อมูลที่เพิ่ม/แก้ไขใช้ named bindings; อย่าต่อค่าจากผู้ใช้เข้า SQL เอง
 - ชื่อตารางและคอลัมน์ถูกครอบด้วย backticks แต่ **operator** ใน `where`, `join` และ `having` ถูกนำไปต่อใน SQL โดยตรง จึงต้องใช้ operator ที่กำหนดไว้ในโค้ด ไม่รับจาก input โดยตรง
 - `RawExpression` ใช้แทรก SQL ดิบ ควรใช้เฉพาะ expression ที่ผู้พัฒนากำหนดและเชื่อถือได้
+- `rightJoin()` บน SQLite จะถูกแปลงเป็น `LEFT JOIN` โดยสลับตารางต้นทางให้อัตโนมัติ เพื่อให้ chain ใช้ได้ข้าม MySQL/SQLite โดยไม่ต้องแก้โค้ดเรียกใช้
 - `QueryBuilder::update()` และ `delete()` ปฏิเสธคำสั่งเมื่อไม่มี `WHERE` ใน SQL แต่ Model ที่เปิด soft delete มีเงื่อนไข `deleted_at IS NULL` เพิ่มให้อัตโนมัติ เงื่อนไขนี้อาจทำให้คำสั่งที่ไม่ได้ระบุ ID ไปแก้ไข ลบแบบ soft delete หรือลบจริงหลายแถวได้
 - ระบุเงื่อนไขที่เจาะจงเองทุกครั้งก่อน `update()`, `delete()`, `restore()` หรือ `forceDelete()` อย่าพึ่งพาเงื่อนไข soft delete เป็นตัวจำกัดแถว
 - `withTrashed()` เอาเงื่อนไข soft delete ออก ส่วน `onlyTrashed()` เลือกเฉพาะแถวที่ `deleted_at` ไม่เป็น `NULL`
