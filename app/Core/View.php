@@ -29,6 +29,11 @@ class View
     private Logger $logger;
 
     /**
+     * บันทึก view info log หรือไม่
+     */
+    private bool $logInfoEvents = true;
+
+    /**
      * ชื่อของวิวที่กำลังถูกเรนเดอร์
      */
     private string $view;
@@ -126,6 +131,7 @@ class View
         self::setDebug(Config::get('app.debug') === true);
 
         $this->logger = new Logger();
+        $this->logInfoEvents = Config::get('logging.view_info', true) === true;
 
         if (self::$basePath === '') {
             $path = realpath(__DIR__ . '/../Views');
@@ -397,7 +403,7 @@ class View
      */
     public function component(string $view, array $data = []): string
     {
-        if (self::$debug) {
+        if (self::$debug && $this->logInfoEvents) {
             $this->logger->info('view.component.render', [
                 'component' => $view
             ]);
@@ -469,7 +475,7 @@ class View
     {
         foreach (self::$composers as $pattern => $callbacks) {
             if ($this->matchPattern($pattern, $view)) {
-                if (self::$debug) {
+                if (self::$debug && $this->logInfoEvents) {
                     $this->logger->info('view.composer.apply', [
                         'view'    => $view,
                         'pattern' => $pattern
@@ -553,7 +559,9 @@ class View
         // เริ่มต้นจับเวลาการเรนเดอร์เพื่อใช้ในการบันทึก log และตรวจสอบประสิทธิภาพของการเรนเดอร์
         $start = microtime(true); 
 
-        $this->logger->info('view.render.start', ['view' => $this->view]);
+        if ($this->logInfoEvents) {
+            $this->logger->info('view.render.start', ['view' => $this->view]);
+        }
         self::$assetDependencies = [];
 
         try {
@@ -603,7 +611,9 @@ class View
             }
 
             $duration = microtime(true) - $start;
-            $this->logger->info('view.render.complete', ['view' => $this->view, 'duration' => $duration, 'layouts' => count($this->usedLayoutFiles)]);
+            if ($this->logInfoEvents) {
+                $this->logger->info('view.render.complete', ['view' => $this->view, 'duration' => $duration, 'layouts' => count($this->usedLayoutFiles)]);
+            }
             $this->resetState();
 
             $threshold = (float) Config::get('logging.view_slow_threshold', 0.5);
@@ -659,7 +669,7 @@ class View
 
             $data = $this->applyComposers('layouts/' . $currentLayout, $data);
 
-            if (static::$debug) {
+            if (static::$debug && $this->logInfoEvents) {
                 $this->logger->info('view.layout.apply', [
                     'view'   => $this->view,
                     'layout' => $currentLayout,

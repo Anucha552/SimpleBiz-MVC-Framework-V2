@@ -16,9 +16,14 @@ $env = env('APP_ENV', 'development', 'string');
 $enabled = env('LOG_ENABLED', true, 'bool');
 $detailed = env('LOG_DETAILED', false, 'bool');
 $requestBody = env('LOG_REQUEST_BODY', false, 'bool');
+$requestIncoming = env('LOG_REQUEST_INCOMING', true, 'bool');
+$requestCompletedSuccess = env('LOG_REQUEST_COMPLETED_SUCCESS', true, 'bool');
+$viewInfo = env('LOG_VIEW_INFO', true, 'bool');
 if ($env === 'production') {
     $detailed = false;
     $requestBody = false;
+    $requestIncoming = false;
+    $viewInfo = false;
 }
 
 return [
@@ -27,4 +32,7 @@ return [
     'retention_days' => env('LOG_RETENTION_DAYS', 7, 'int'),
     'detailed' => $detailed,
     'request_body' => $requestBody,
+    'request_incoming' => $requestIncoming,
+    'request_completed_success' => $requestCompletedSuccess,
+    'view_info' => $viewInfo,
 ];

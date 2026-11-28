@@ -109,6 +109,9 @@ MAX_LOG_SIZE=10485760          # 10MB
 LOG_RETENTION_DAYS=30          # 30 วัน
 LOG_DETAILED=false
 LOG_REQUEST_BODY=false
+LOG_REQUEST_INCOMING=false
+LOG_REQUEST_COMPLETED_SUCCESS=true
+LOG_VIEW_INFO=false
 
 ######################### Database #########################
 DB_CONNECTION=mysql

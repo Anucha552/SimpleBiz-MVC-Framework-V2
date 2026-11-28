@@ -67,6 +67,16 @@ class LoggingMiddleware extends Middleware
     private bool $logBody = false;
 
     /**
+     * บันทึก request.incoming หรือไม่
+     */
+    private bool $logIncoming = true;
+
+    /**
+     * บันทึก request.completed ของสถานะสำเร็จ (2xx/3xx) หรือไม่
+     */
+    private bool $logSuccessResponse = true;
+
+    /**
      * สร้าง instance ของ LoggingMiddleware
      * 
      * @param bool $detailed เลือกว่าจะบันทึกรายละเอียดเพิ่มเติมหรือไม่ (เช่น headers, referer)
@@ -85,6 +95,12 @@ class LoggingMiddleware extends Middleware
         }
         if (Config::get('logging.request_body', false) === true) {
             $this->logBody = true;
+        }
+        if (Config::get('logging.request_incoming', true) === false) {
+            $this->logIncoming = false;
+        }
+        if (Config::get('logging.request_completed_success', true) === false) {
+            $this->logSuccessResponse = false;
         }
     }
 
@@ -105,7 +121,9 @@ class LoggingMiddleware extends Middleware
         $this->startTime = microtime(true);
 
         // บันทึกข้อมูลคำขอ
-        $this->logRequest();
+        if ($this->logIncoming) {
+            $this->logRequest();
+        }
 
         return true;
     }
@@ -225,7 +243,7 @@ class LoggingMiddleware extends Middleware
             $this->logger->error('request.completed', $data);
         } elseif ($statusCode >= 400) {
             $this->logger->warning('request.completed', $data);
-        } else {
+        } elseif ($this->logSuccessResponse) {
             $this->logger->info('request.completed', $data);
         }
 
