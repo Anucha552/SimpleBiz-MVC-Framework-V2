@@ -613,6 +613,7 @@ final class Auth
             if (!self::isRememberSignatureValid($userId . '|' . $token, $signature)) {
                 // invalid signature -> possible tampering
                 $logger->security('auth.remember.invalid_signature', ['user_id' => is_numeric($userId) ? (int)$userId : null, 'ip' => \App\Core\Request::resolveClientIp($_SERVER)]);
+                self::clearRememberCookie();
                 return false;
             }
         } elseif (self::getAppKey() !== '') {

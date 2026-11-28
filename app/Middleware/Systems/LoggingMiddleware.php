@@ -34,6 +34,7 @@ namespace App\Middleware\Systems;
 use App\Core\Middleware;
 use App\Core\Logger;
 use App\Core\Config;
+use App\Core\Session;
 
 class LoggingMiddleware extends Middleware
 {
@@ -161,9 +162,10 @@ class LoggingMiddleware extends Middleware
             'user_agent' => $_SERVER['HTTP_USER_AGENT'] ?? 'unknown',
         ];
 
-        // เพิ่มข้อมูลผู้ใช้ถ้าเข้าสู่ระบบ
-        if ($this->isAuthenticated()) {
-            $data['user_id'] = $this->getUserId();
+        // เพิ่มข้อมูลผู้ใช้จาก session เท่านั้น เพื่อไม่ให้ trigger remember-cookie checks บน guest routes
+        $sessionUserId = $this->resolveSessionUserId();
+        if ($sessionUserId !== null) {
+            $data['user_id'] = $sessionUserId;
         }
 
         // เพิ่มรายละเอียด
@@ -181,6 +183,24 @@ class LoggingMiddleware extends Middleware
         }
 
         $this->logger->info('request.incoming', $data);
+    }
+
+    private function resolveSessionUserId(): ?int
+    {
+        $rawUserId = null;
+
+        if (Session::isStarted()) {
+            $rawUserId = Session::get('_auth_user_id');
+        } elseif (isset($_SESSION) && is_array($_SESSION)) {
+            $rawUserId = $_SESSION['_auth_user_id'] ?? null;
+        }
+
+        if (!is_numeric($rawUserId)) {
+            return null;
+        }
+
+        $userId = (int) $rawUserId;
+        return $userId > 0 ? $userId : null;
     }
 
     /**
