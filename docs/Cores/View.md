@@ -1,282 +1,284 @@
-# SimpleBiz Framework --- View System Guide
+# SimpleBiz View System Guide
 
-เอกสารนี้อธิบายการใช้งานระบบ View ของ SimpleBiz Framework
-ตั้งแต่พื้นฐานจนถึงขั้นสูง\
-View มีหน้าที่แสดงผลเท่านั้น ไม่ควรมี Business Logic
-หรือการเชื่อมต่อฐานข้อมูลอยู่ภายใน
+คู่มือนี้อธิบาย API ของ `App\Core\View` ตามโค้ดปัจจุบัน ครอบคลุมการเรนเดอร์เทมเพลต, layout, section, slot, component, shared data และ composer
 
-------------------------------------------------------------------------
+ระบบนี้ใช้ไฟล์ PHP เป็นเทมเพลตและมี API บางส่วนคล้าย Laravel แต่ไม่ใช่ Blade: ไม่มีคำสั่ง Blade เช่น `@if` หรือ `@foreach` และไม่ escape output ให้อัตโนมัติ
 
-# 1) การสร้าง View และแสดงผล
+## 1. ตำแหน่งไฟล์และชื่อเทมเพลต
 
-## ตัวอย่างใน Controller
+ค่าเริ่มต้นของ view base path คือ `app/Views`. กำหนด base path เองได้ด้วย:
 
-``` php
-use App\Core\View;
-
-public function index()
-{
-    $view = new View('home/index', [
-        'title' => 'Dashboard',
-        'user'  => 'Golf'
-    ]);
-
-    $view->show();
-}
+```php
+View::setBasePath(__DIR__ . '/../Views');
 ```
 
-## โครงสร้างไฟล์
+ชื่อเทมเพลตใช้ได้ทั้งรูปแบบ slash และ dot และละ `.php` ได้:
 
-    app/
-     └── Views/
-          └── home/
-               └── index.php
+| ชื่อที่ส่งให้ View | ไฟล์ที่โหลด |
+| --- | --- |
+| `home/index` | `app/Views/home/index.php` |
+| `home.index` | `app/Views/home/index.php` |
+| `home.index.php` | `app/Views/home/index.php` |
 
-## ภายในไฟล์ home/index.php
+ระบบคงตัวพิมพ์เล็กใหญ่ตามชื่อที่ระบุ บน Linux ต้องตรงกับชื่อไฟล์จริง
 
-``` php
+ชื่อว่าง, absolute path, path segment `..` และ null byte จะถูกปฏิเสธ ส่วนไฟล์ที่ resolve ออกนอก base path เช่น symlink ที่ชี้ออกนอกโฟลเดอร์จะไม่ถูกโหลด
+
+## 2. สร้าง View และส่งข้อมูล
+
+สร้าง View จากชื่อเทมเพลตและอาร์เรย์ข้อมูล:
+
+```php
+use App\Core\View;
+
+$view = new View('home.index', [
+    'title' => 'Dashboard',
+    'user' => 'Anucha',
+]);
+
+$html = $view->render(); // คืน HTML เป็น string
+```
+
+หรือใช้ `show()` เพื่อเรนเดอร์และ echo ผลลัพธ์ทันที:
+
+```php
+(new View('home.index', ['title' => 'Dashboard']))
+    ->show();
+```
+
+ใน `app/Views/home/index.php` ตัวแปรในอาร์เรย์จะใช้เป็นตัวแปร PHP:
+
+```php
 <h1><?= $this->e($title) ?></h1>
 <p>Welcome <?= $this->e($user) ?></p>
 ```
 
-ควรใช้ `$this->e()` ทุกครั้งเมื่อแสดงข้อมูลจากผู้ใช้ เพื่อป้องกัน XSS
+แนะนำให้ใช้ `$this->e()` กับค่าที่นำไปแสดงใน HTML โดยเฉพาะข้อมูลจากผู้ใช้
 
-------------------------------------------------------------------------
+## 3. Layout และ Sections
 
-# 2) Layout System
+กำหนด layout จาก Controller หรือจากเทมเพลต:
 
-## กำหนด Layout ใน Controller
+```php
+$view = (new View('home.index', [
+    'title' => 'Dashboard',
+]))->layout('main');
 
-``` php
-(new View('home/index', [
-    'title' => 'Dashboard'
-]))
-->layout('main')
-->show();
+return $view->render();
 ```
 
-## โครงสร้าง
+ชื่อ `main`, `layouts/main` และ `layouts.main` หมายถึง `app/Views/layouts/main.php`
 
-    Views/
-     ├── home/index.php
-     └── layouts/main.php
+ตัวอย่าง `app/Views/layouts/main.php`:
 
-## layouts/main.php
-
-``` php
-<html>
+```php
+<!doctype html>
+<html lang="th">
 <head>
-    <title><?= $this->yield('title', 'Default Title') ?></title>
+    <meta charset="utf-8">
+    <title><?= $this->e($this->yield('title', 'SimpleBiz')) ?></title>
 </head>
 <body>
-    <?= $this->yield('content') ?>
+    <main><?= $this->yield('content') ?></main>
 </body>
 </html>
 ```
 
-## home/index.php
+ตัวอย่าง `app/Views/home/index.php`:
 
-``` php
+```php
 <?php $this->section('title'); ?>
-Dashboard
+<?= $this->e($title) ?>
 <?php $this->endSection(); ?>
 
 <h1>Welcome to Dashboard</h1>
 ```
 
-ระบบจะ inject section ชื่อ `content` ให้อัตโนมัติ
+เมื่อเรนเดอร์ layout ระบบจะใส่ HTML ของ view หลักลงใน section `content` ให้อัตโนมัติเฉพาะเมื่อ view ยังไม่ได้กำหนด section ชื่อนี้ หาก view กำหนด `content` เอง แม้เป็นสตริงว่าง ระบบจะคงค่านั้นไว้
 
-------------------------------------------------------------------------
+### Layout chain
 
-# 3) Sections
+ไฟล์ layout สามารถเรียก `$this->layout('base')` เพื่อกำหนด layout ถัดไป ระบบรองรับ chain สูงสุด 10 ชั้น
 
-ใช้กำหนดพื้นที่เฉพาะใน layout
+```php
+<?php
+// ภายในไฟล์ layout
+$this->layout('base');
+?>
+```
 
-## ใน View
+## 4. Section
 
-``` php
+เริ่ม capture ด้วย `section($name)` และจบด้วย `endSection()`; อ่านค่าด้วย `yield($name, $default)`:
+
+```php
 <?php $this->section('sidebar'); ?>
-<ul>
-    <li>Menu 1</li>
-    <li>Menu 2</li>
-</ul>
+<nav>
+    <a href="/books">Books</a>
+    <a href="/orders">Orders</a>
+</nav>
 <?php $this->endSection(); ?>
 ```
 
-## ใน Layout
+ใน layout:
 
-``` php
-<?= $this->yield('sidebar', '') ?>
+```php
+<aside><?= $this->yield('sidebar', '<p>No sidebar</p>') ?></aside>
 ```
 
-------------------------------------------------------------------------
+Section ซ้อนกันได้และถูกเก็บแยกตามชื่อ:
 
-# 4) Slots (สำหรับ Component)
+```php
+<?php
+$this->section('outer');
+echo 'Before ';
+$this->section('inner');
+echo 'Inner';
+$this->endSection();
+echo ' After';
+$this->endSection();
+?>
+```
 
-ใช้ส่งเนื้อหาเข้า Component
+## 5. Slot
 
-## ใน View หลัก
+Slot ใช้ capture เนื้อหาและอ่านภายหลังด้วย `renderSlot($name, $default)`. ตัวอย่างกำหนด slot ก่อนเรนเดอร์ component:
 
-``` php
+```php
 <?php $this->slot('header'); ?>
-<h2>Card Title</h2>
+<h2>Book details</h2>
 <?php $this->endSlot(); ?>
 
-<?= $this->component('components/card') ?>
+<?= $this->component('components.card', ['body' => 'Book information']) ?>
 ```
 
-## components/card.php
+ใน `app/Views/components/card.php`:
 
-``` php
-<div class="card">
-    <?= $this->renderSlot('header') ?>
-</div>
+```php
+<section class="card">
+    <header><?= $this->renderSlot('header', '') ?></header>
+    <div><?= $this->e($body) ?></div>
+</section>
 ```
 
-------------------------------------------------------------------------
+Slot ซ้อนกันได้เช่นเดียวกับ section โดยใช้ `slot()` และ `endSlot()`
 
-# 5) Partial และ Component
+## 6. Partial, includeView และ Component
 
-## Partial (แสดงผลทันที)
+ทั้งสาม API ใช้เส้นทางเรนเดอร์ component เดียวกัน และส่งข้อมูลผ่าน shared data กับ composer
 
-``` php
-$this->partial('partials/navbar');
-```
+- `component($view, $data)` คืน HTML เป็น string
+- `partial($view, $data)` เรนเดอร์แล้ว echo ทันที
+- `includeView($view, $data)` เรนเดอร์แล้ว echo ทันที
 
-## Component (คืนค่าเป็น string)
-
-``` php
-<?= $this->component('components/button', [
-    'text' => 'Save'
+```php
+<?= $this->component('components.button', [
+    'text' => 'Save',
+    'type' => 'submit',
 ]) ?>
 
-## includeView (รวมไฟล์ผ่าน View system)
+<?php $this->partial('partials/navbar', ['active' => 'books']); ?>
 
-ใช้เมื่ออยาก include view ย่อย และให้ระบบ cache/compose จัดการให้
-
-``` php
-$this->includeView('partials/navbar', ['title' => 'My Page']);
-```
+<?php $this->includeView('partials/footer', ['year' => date('Y')]); ?>
 ```
 
-------------------------------------------------------------------------
+ใน component หรือ partial ใช้ข้อมูลที่ส่งเข้าไปเป็นตัวแปรปกติ:
 
-# 6) Shared Data (Global Data)
+```php
+<button type="<?= $this->e($type) ?>">
+    <?= $this->e($text) ?>
+</button>
+```
 
-กำหนดข้อมูลที่ทุก View ใช้งานได้
+## 7. Shared Data และลำดับการรวมข้อมูล
 
-``` php
+แชร์ข้อมูลให้ทุก View ใน PHP process ปัจจุบันด้วย:
+
+```php
 View::share('appName', 'SimpleBiz');
 ```
 
-ใน View
+อ่านในเทมเพลต:
 
-``` php
-<h1><?= $this->e($appName) ?></h1>
+```php
+<header><?= $this->e($appName) ?></header>
 ```
 
-------------------------------------------------------------------------
+ข้อมูลจะถูกรวมตามลำดับนี้ โดยค่าที่มาทีหลังทับค่าชื่อเดียวกัน:
 
-# 7) View Composer
+1. ข้อมูลจาก `View::share()`
+2. ข้อมูลที่ส่งให้ constructor
+3. ข้อมูลเฉพาะ component/partial
 
-เพิ่มข้อมูลเข้า View อัตโนมัติ
+ใช้ `View::shared()` เพื่ออ่าน shared data ทั้งหมด หรือ `View::shared('appName', 'default')` เพื่ออ่านค่าเดียวพร้อมค่าเริ่มต้น
 
-``` php
-View::composer('home/*', function ($view, $data) {
+## 8. View Composer
+
+Composer เติมข้อมูลให้ view ที่ตรงกับชื่อหรือ wildcard และ callback ควรคืนค่าเป็น array:
+
+```php
+View::composer('home.*', function (View $view, array $data): array {
     return [
-        'year' => date('Y')
+        'year' => date('Y'),
     ];
 });
 ```
 
-ใน View
+ชื่อ pattern รองรับทั้ง dot และ slash เช่น `home.*` หรือ `home/*`. Composer ทำงานกับ view หลัก, component/partial และ layout ที่ถูกเรนเดอร์
 
-``` php
-<footer>© <?= $year ?></footer>
+ในเทมเพลต:
+
+```php
+<footer>© <?= $this->e($year) ?></footer>
 ```
 
-รองรับ wildcard เช่น `home/*`
+## 9. การเรนเดอร์ซ้ำและสถานะ
 
-หมายเหตุ: `includeView()` จะเรียก composer ด้วยเหมือน view ปกติ
+`render()` คืนค่า HTML และ `show()` echo HTML. หลัง render ระบบล้าง sections, slots และสถานะชั่วคราว แต่คง layout ที่ตั้งจากออบเจกต์ไว้ จึงเรียก render ซ้ำบนออบเจกต์เดิมและใช้ layout เดิมได้:
 
-------------------------------------------------------------------------
+```php
+$view = (new View('home.index', ['title' => 'Home']))
+    ->layout('main');
 
-# 8) Cache View
-
-ใช้เฉพาะ production (debug = false)
-
-``` php
-(new View('home/index'))
-    ->cache(60)
-    ->show();
+$first = $view->render();
+$second = $view->render();
 ```
 
-ระบบสร้าง cache key จาก
+## 10. Debug และข้อผิดพลาด
 
--   ชื่อ view\
--   ข้อมูลที่ส่งเข้า view\
--   เวลาแก้ไขไฟล์ view\
--   เวลาแก้ไข layout
+ค่า `app.debug` ใน Config กำหนด debug mode เมื่อสร้าง View. ตรวจและตั้งค่าได้ด้วย:
 
-------------------------------------------------------------------------
-
-# 9) Debug Mode
-
-กำหนดผ่าน Config เช่น `app.debug`
-
--   debug = true → แสดง error แบบละเอียด\
--   debug = false → แสดงข้อความ error แบบปลอดภัย
-
-ตรวจสอบสถานะได้ด้วย
-
-``` php
-View::isDebug();
+```php
+$isDebug = View::isDebug();
+View::setDebug(false);
 ```
 
-------------------------------------------------------------------------
+ชื่อ path ที่ไม่ถูกต้องจะโยน `InvalidArgumentException`. ถ้าไม่พบ view/layout หรือไฟล์ไม่ผ่านการตรวจ base path ระบบจะบันทึก log และโยน `RuntimeException`; ใน production ข้อความ exception จะไม่เปิดเผยรายละเอียดภายใน
 
-# 10) Nested Layout
+## 11. API ที่มีในปัจจุบัน
 
-สามารถซ้อน layout ได้
+| API | หน้าที่ |
+| --- | --- |
+| `new View($name, $data = [])` | สร้าง view |
+| `View::setBasePath($path)` | กำหนดโฟลเดอร์ Views |
+| `View::setDebug($enabled)`, `View::isDebug()` | จัดการ/อ่าน debug mode |
+| `$view->layout($name)` | กำหนด layout |
+| `$view->section($name)`, `endSection()`, `yield($name, $default)` | capture และอ่าน section |
+| `$view->slot($name)`, `endSlot()`, `renderSlot($name, $default)` | capture และอ่าน slot |
+| `$view->component($name, $data)` | คืน HTML ของ component |
+| `$view->partial($name, $data)`, `includeView($name, $data)` | เรนเดอร์และ echo view ย่อย |
+| `View::share($key, $value)`, `View::shared($key, $default)` | แชร์และอ่านข้อมูล |
+| `View::composer($pattern, $callback)` | ลงทะเบียน composer |
+| `$view->e($value)` | escape ค่าเพื่อแสดงใน HTML |
+| `$view->render()`, `$view->show()` | คืน HTML หรือ echo HTML |
 
-``` php
-$this->layout('base');
-```
+ระบบ View เวอร์ชันนี้ **ไม่มี view cache** แล้ว เมธอด `cache()`, การสร้าง cache key และการติดตามไฟล์สำหรับ cache ถูกนำออกจากโค้ด ตัวอย่างหรือโค้ดเดิมที่เรียก `->cache()` ต้องลบการเรียกนั้นออก
 
-ระบบป้องกันการซ้อนเกิน 10 ชั้นโดยอัตโนมัติ
+## 12. แนวทางใช้งาน
 
-------------------------------------------------------------------------
-
-# 11) Escape Output
-
-``` php
-<?= $this->e($value) ?>
-```
-
-ภายในใช้ `htmlspecialchars()` พร้อม `ENT_QUOTES` และ `UTF-8`
-
-------------------------------------------------------------------------
-
-# 12) โครงสร้างโฟลเดอร์แนะนำ
-
-    Views/
-     ├── layouts/
-     │    ├── main.php
-     │    └── base.php
-     ├── components/
-     ├── partials/
-     └── home/
-
-------------------------------------------------------------------------
-
-# Best Practices
-
-1.  ห้ามเขียน Business Logic ใน View\
-2.  ห้าม Query Database ใน View\
-3.  ใช้ `$this->e()` เสมอกับข้อมูลที่ไม่แน่ใจ\
-4.  เปิด Cache เฉพาะ Production\
-5.  ใช้ Composer สำหรับข้อมูลที่ใช้ซ้ำหลายหน้า
-
-------------------------------------------------------------------------
-
-SimpleBiz View System --- Production Ready
+- เตรียมข้อมูลและทำ business logic ใน Controller/Service แล้วส่งข้อมูลให้ View
+- อย่า query database ในไฟล์เทมเพลต
+- escape ค่าที่ไม่เชื่อถือด้วย `$this->e()` ก่อนแสดงใน HTML
+- ใช้ composer สำหรับข้อมูลที่หลาย view ต้องใช้ร่วมกัน
+- ตั้งชื่อไฟล์ให้ตรงตัวพิมพ์เล็กใหญ่ โดยเฉพาะเมื่อ deploy บน Linux
+- ใช้ชื่อ view แบบ dot หรือ slash ให้สม่ำเสมอในโปรเจกต์

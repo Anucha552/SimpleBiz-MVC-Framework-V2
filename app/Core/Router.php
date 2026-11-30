@@ -571,8 +571,11 @@ class Router
         }
 
         // ตัด base path (สำหรับการติดตั้งในโฟลเดอร์ย่อย)
-        $scriptName = dirname($_SERVER['SCRIPT_NAME']);
-        if ($scriptName !== '/' && strpos($uri, $scriptName) === 0) {
+        $scriptName = isset($_SERVER['SCRIPT_NAME'])
+            ? dirname($_SERVER['SCRIPT_NAME'])
+            : '';
+
+        if ($scriptName !== '' && $scriptName !== '/' && strpos($uri, $scriptName) === 0) {
             $uri = substr($uri, strlen($scriptName));
         }
 
