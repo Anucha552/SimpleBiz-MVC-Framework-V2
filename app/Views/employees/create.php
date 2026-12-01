@@ -13,6 +13,7 @@ use App\Helpers\FormHelper;
 <?= $this->section('title'); ?>
 สร้างพนักงานใหม่
 <?= $this->endSection(); ?>
+<span data-spa-title="สร้างพนักงานใหม่" hidden></span>
 
 <div class="card">
     <!-- แจ้งเตือนข้อผิดพลาด -->

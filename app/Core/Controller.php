@@ -54,6 +54,7 @@ class Controller
 
     /**
      * แสดงผลวิวพร้อมข้อมูลและส่งกลับเป็น Response (HTTP Response)
+     * และรองรับคำขอแบบ SPA (Single Page Application) โดยส่งเฉพาะส่วนของวิวที่จำเป็น
      * จุดประสงค์: สร้าง Response ที่มีเนื้อหาเป็นวิว HTML
      * responseView() ควรใช้กับอะไร: เมื่อคุณต้องการส่งกลับ Response ที่มีเนื้อหาเป็นวิว HTML จากตัวควบคุม
      * ตัวอย่างการใช้งาน:
@@ -68,8 +69,20 @@ class Controller
      * @return Response คืนค่า Response ที่มีเนื้อหาเป็นวิว HTML
      */
     protected function responseView(string $view, array $data = [], ?string $layout = null,int $statusCode = 200): Response {
-        $engine = new View($view, $data);
+        $request = new Request();
+        $isSpaRequest = $request->isSpaRequest();
 
+        // ตรวจสอบว่าเป็นคำขอ SPA หรือไม่
+        if ($isSpaRequest) {
+            $partialEngine = new View($view, $data);
+            $partialHtml = $partialEngine->render();
+
+            if (trim($partialHtml) !== '') {
+                return Response::html($partialHtml, $statusCode);
+            }
+        }
+
+        $engine = new View($view, $data);
         if ($layout) {
             $engine->layout($layout);
         }

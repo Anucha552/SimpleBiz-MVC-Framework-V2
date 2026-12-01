@@ -8,11 +8,14 @@
 
 use App\Helpers\FormHelper;
 
+$id = $id ?? 'No Data';
+
 ?>
 
 <?= $this->section('title'); ?>
 แก้ไขพนักงาน
 <?= $this->endSection(); ?>
+<span data-spa-title="แก้ไขพนักงาน" hidden></span>
 
 <div class="card">
     <!-- แจ้งเตือนข้อผิดพลาด -->

@@ -3,8 +3,11 @@
 use App\Helpers\UrlHelper;
 use App\Helpers\FormHelper;
 
+$url = $url ?? 'No Data';
+$submit = $submit ?? 'No Data';
+
 ?>
-<form action="<?= UrlHelper::to($url) ?>" method="post">
+<form action="<?= UrlHelper::to($url) ?>" method="post" data-spa-form data-spa-target="#app-content" data-spa-loading="#app-content" data-spa-disabled data-spa-scroll="top">
     <!-- ฟิลด์สำหรับกรอกข้อมูลพนักงาน -->
     <?= FormHelper::csrfField() ?> 
 
@@ -68,5 +71,5 @@ use App\Helpers\FormHelper;
         <?php endif; ?>
     </div>
     <button type="submit" class="btn btn-primary"><?= $submit ?></button>
-    <a href="<?= UrlHelper::to('/employees') ?>" class="btn btn-secondary">ยกเลิก</a>
+    <a href="<?= UrlHelper::to('/employees') ?>" class="btn btn-secondary" data-spa data-spa-scroll="top">ยกเลิก</a>
 </form>

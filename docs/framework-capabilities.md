@@ -65,7 +65,23 @@ SimpleBiz MVC Framework V2 เป็น PHP Framework ที่ออกแบ�
 - ✅ **Template Engine** - สร้าง UI ง่ายและเร็ว
 - ✅ **Form Helpers** - สร้างฟอร์มอัตโนมัติ 
 - ✅ **Asset Management** - จัดการ CSS/JS
+- ✅ **Hybrid SPA Attributes** - เลือกใช้ MPA/SPA รายจุดด้วย `data-spa`, `data-spa-form`, `data-spa-load`
 - ✅ **SEO Friendly URLs** - URL ที่เป็นมิตรกับ SEO
+
+#### SPA Request Contract (สำหรับ Hybrid Rendering)
+- เมื่อ client ส่ง header `X-SimpleBiz-SPA: 1` ระบบ Controller จะ render เฉพาะ view content (ไม่ห่อ layout)
+- หาก view แบบ SPA render แล้วได้เนื้อหาเปล่า ระบบจะ fallback ไป render พร้อม layout อัตโนมัติ (เพื่อรองรับ view ที่ใช้ section-only)
+- รองรับ header `X-SimpleBiz-Target` เพื่อบอก selector เป้าหมายสำหรับ diagnostics/extension ในอนาคต
+- หากไม่ส่ง header ดังกล่าว ระบบทำงานแบบ MPA ปกติ (full layout)
+- SPA core ยิง lifecycle events `spa:before-request`, `spa:after-render`, `spa:error`, `spa:before-navigate`, `spa:after-navigate`
+- มี loading state มาตรฐานผ่าน class `spa-loading` บน target container ระหว่าง request
+- รองรับ `data-spa-load` สำหรับรีเฟรชเฉพาะ component โดยกำหนด `data-spa-target` เช่น `#employee-table`
+- รองรับ `data-spa-ignore`, `data-spa-replace`, `data-spa-swap`, `data-spa-loading`, `data-spa-disabled`, `data-spa-confirm`, `data-spa-scroll`
+
+- Template contract พื้นฐานของ Hybrid SPA:
+  - layout หลักมี root container `#app-content`
+  - โหลด `assets/js/spa/ui.js`, `core.js`, `loader.js`, `router.js`, `forms.js`, `api.js`, `index.js`
+  - จุดที่ใช้ partial refresh ต้องมี `data-spa-load` และ `data-spa-target`
 
 ### **API Development**
 - ✅ **RESTful Architecture** - API มาตรฐานสากล

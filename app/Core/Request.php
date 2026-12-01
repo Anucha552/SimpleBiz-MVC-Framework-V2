@@ -531,6 +531,29 @@ class Request
     }
 
     /**
+     * ตรวจสอบว่าเป็นคำขอจาก SPA layer หรือไม่
+     * จุดประสงค์: ให้ฝั่งเซิร์ฟเวอร์สามารถแยกการตอบกลับแบบ full page/partial ได้
+     *
+     * @return bool คืนค่า true เมื่อคำขอมี header X-SimpleBiz-SPA = 1
+     */
+    public function isSpaRequest(): bool
+    {
+        return trim((string) $this->header('X-SimpleBiz-SPA', '')) === '1';
+    }
+
+    /**
+     * รับ selector เป้าหมายที่ฝั่ง SPA ส่งมา (ถ้ามี)
+     * จุดประสงค์: ใช้สำหรับ logging/diagnostics หรือพฤติกรรมเฉพาะในอนาคต
+     *
+     * @return string|null selector เป้าหมาย หรือ null ถ้าไม่มี
+     */
+    public function spaTargetSelector(): ?string
+    {
+        $target = trim((string) $this->header('X-SimpleBiz-Target', ''));
+        return $target !== '' ? $target : null;
+    }
+
+    /**
      * รับค่า header
      * จุดประสงค์: ดึงค่าของ header ที่ระบุจากคำขอ
      * header() ควรใช้กับอะไร: เมื่อคุณต้องการดึงค่าของ header จากคำขอ

@@ -3,11 +3,14 @@
 use App\Helpers\UrlHelper;
 use App\Helpers\NumberHelper;
 
+$employee = $employee ?? [];
+
 ?>
 
 <?= $this->section('title'); ?>
 รายละเอียดพนักงาน
 <?= $this->endSection(); ?>
+<span data-spa-title="รายละเอียดพนักงาน" hidden></span>
 
 <div class="card">
     <div class="card-header">
@@ -45,6 +48,6 @@ use App\Helpers\NumberHelper;
             </tr>
         </table>
 
-        <a href="<?= UrlHelper::to('/employees') ?>" class="btn btn-secondary">กลับไปหน้ารายการพนักงาน</a>
+        <a href="<?= UrlHelper::to('/employees') ?>" class="btn btn-secondary" data-spa data-spa-scroll="top">กลับไปหน้ารายการพนักงาน</a>
     </div>
 </div>

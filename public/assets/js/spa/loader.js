@@ -1,0 +1,613 @@
+
+/**
+ * SimpleBiz SPA Loader
+ *
+ * โมดูลสำหรับจัดการการโหลดและแสดงผลหน้าเว็บแบบ SPA
+ * (Single Page Application) โดยใช้ Fetch API
+ *
+ * ทำงานร่วมกับ PHP View System ของ SimpleBiz MVC Framework
+ * เพื่อดึง HTML จาก Server และอัปเดตเฉพาะส่วนของหน้าเว็บ
+ * โดยไม่จำเป็นต้อง Reload Browser ทั้งหน้า
+ *
+ * ความสามารถหลัก:
+ * - โหลด HTML จาก Server ผ่าน Fetch API
+ * - รองรับ HTTP Method เช่น GET, POST, PUT และ DELETE
+ * - รองรับการเปลี่ยนแปลง DOM หลายรูปแบบ (Swap Mode)
+ * - ยกเลิก Request ก่อนหน้าด้วย AbortController
+ * - ป้องกัน Request เก่าทับข้อมูลจาก Request ใหม่
+ * - จัดการ Loading State แยกตาม Element
+ * - จัดการสถานะ Disabled ของ Trigger
+ * - กรอง HTML เบื้องต้นก่อนนำไปแสดงผล
+ * - จัดการ Page Title อัตโนมัติ
+ * - รองรับ Browser History API
+ * - รองรับ Event Lifecycle สำหรับการทำงานร่วมกับโมดูลอื่น
+ */
+(function () {
+    'use strict';
+
+    // อ้างอิง Object หลักของ SimpleBiz SPA
+    // หากยังไม่มี Object จะสร้าง Object ใหม่ขึ้นมา
+    const root = window.SimpleBizSpa || {};
+
+    // เก็บ AbortController ของ Request ที่กำลังทำงาน
+    // โดยแยกตาม Target Selector
+    // ใช้สำหรับยกเลิก Request ก่อนหน้าเมื่อมี Request ใหม่
+    const activeControllers = new Map();
+
+    // เก็บ Request ID ล่าสุดของแต่ละ Target
+    // ใช้ตรวจสอบว่า Request ที่กำลังทำงานยังเป็น Request ล่าสุดหรือไม่
+    // ป้องกัน Response เก่าที่กลับมาทีหลังทับข้อมูลใหม่
+    const latestRequestIdByTarget = new Map();
+
+    // เก็บ Request ID ล่าสุดของแต่ละ Loading Selector
+    // ใช้ป้องกัน Request เก่าปิด Loading State ของ Request ใหม่
+    const loadingRequestIdBySelector = new Map();
+
+    // เก็บ Request ID ของ Trigger แต่ละ Element
+    // ใช้ WeakMap เนื่องจาก Trigger เป็น DOM Element
+    // และไม่จำเป็นต้องเก็บ Element ไว้ในหน่วยความจำถาวร
+    const triggerRequestId = new WeakMap();
+
+    // ตัวนับลำดับ Request สำหรับสร้าง Request ID ที่ไม่ซ้ำกัน
+    let requestSequence = 0;
+
+    /**
+     * ค้นหา Element ต้นทางจาก HTML Response
+     *
+     * ลำดับการค้นหา:
+     * 1. ค้นหาด้วย Target Selector ที่กำหนด
+     * 2. หากไม่พบ ให้ใช้ Default Target Selector
+     * 3. หากยังไม่พบ ให้ใช้ Body ทั้งหมด
+     *
+     * @param {Document} parsed - HTML Document ที่ผ่านการ Parse แล้ว
+     * @param {string} targetSelector - Selector ของ Element ที่ต้องการ
+     * @returns {Element|null} Element ต้นทางสำหรับนำไป Render
+     */
+    function readSourceFromResponse(parsed, targetSelector) {
+
+        // ค้นหา Element ตาม Target Selector
+        // หากไม่พบจะค้นหาด้วย Default Target Selector
+        // หากยังไม่พบจะส่งคืน Body ของ Document
+        return parsed.querySelector(targetSelector)
+            || parsed.querySelector(root.constants.defaultTargetSelector)
+            || parsed.body;
+    }
+
+    /**
+     * นำ HTML จาก Source ไปแสดงผลใน Target
+     *
+     * ก่อนนำ HTML ไป Render จะทำการ Clone Element
+     * และส่งผ่านกระบวนการกรอง HTML เบื้องต้น
+     * เพื่อป้องกัน Element และ Attribute ที่มีความเสี่ยง
+     *
+     * รองรับ Swap Mode:
+     * - innerHTML: แทนที่เนื้อหาภายใน Target
+     * - outerHTML: แทนที่ Target ทั้ง Element
+     * - beforebegin: แทรก HTML ก่อน Target
+     * - afterend: แทรก HTML หลัง Target
+     *
+     * @param {string} targetSelector - Selector ของ Element ปลายทาง
+     * @param {string} swapMode - รูปแบบการเปลี่ยนแปลง DOM
+     * @param {Element} source - Element ต้นทางจาก HTML Response
+     * @returns {void}
+     */
+    function applySwap(targetSelector, swapMode, source) {
+
+        // ค้นหา Element ปลายทางภายในหน้าเว็บปัจจุบัน
+        const target = document.querySelector(targetSelector);
+
+        // หากไม่พบ Target ให้แจ้งข้อผิดพลาด
+        if (!target) {
+            throw new Error('SPA target not found: ' + targetSelector);
+        }
+
+        // Clone Source เพื่อไม่แก้ไข Element ต้นฉบับจาก Document ที่ Parse มา
+        const safeSource = source.cloneNode(true);
+
+        // กรอง HTML ก่อนนำไปแสดงผล
+        sanitizeHtmlNode(safeSource);
+
+        // ตรวจสอบ Tag ของ Source ว่าเป็น Body หรือไม่
+        const sourceTag = safeSource.tagName
+            ? safeSource.tagName.toLowerCase()
+            : '';
+
+        // เตรียม HTML สำหรับนำไป Render
+        // หากเป็น Body จะใช้เฉพาะเนื้อหาภายใน Body
+        // หากเป็น Element ทั่วไป จะใช้ Outer HTML
+        const sourceMarkup = sourceTag === 'body'
+            ? safeSource.innerHTML
+            : (safeSource.outerHTML || safeSource.innerHTML);
+
+        // แทนที่ Target ทั้ง Element
+        if (swapMode === 'outerHTML') {
+            target.outerHTML = sourceMarkup;
+            return;
+        }
+
+        // แทรก HTML ก่อน Target
+        if (swapMode === 'beforebegin') {
+            target.insertAdjacentHTML('beforebegin', sourceMarkup);
+            return;
+        }
+
+        // แทรก HTML หลัง Target
+        if (swapMode === 'afterend') {
+            target.insertAdjacentHTML('afterend', sourceMarkup);
+            return;
+        }
+
+        // รูปแบบเริ่มต้น: แทนที่เนื้อหาภายใน Target
+        target.innerHTML = safeSource.innerHTML;
+    }
+
+    /**
+     * กรอง HTML ที่มีความเสี่ยงก่อนนำไปแสดงผล
+     *
+     * การกรองเบื้องต้น:
+     * 1. ลบ Script Element
+     * 2. ลบ Event Handler Attribute เช่น onclick, onerror
+     * 3. ลบ Attribute srcdoc
+     * 4. ลบ URL ที่ขึ้นต้นด้วย javascript:
+     *
+     * หมายเหตุ:
+     * ฟังก์ชันนี้เป็นเพียงการกรอง HTML เบื้องต้น
+     * ไม่ใช่ HTML Sanitizer ที่ครอบคลุมทุกช่องทางของ XSS
+     *
+     * @param {Element} rootNode - Element ที่ต้องการตรวจสอบ
+     * @returns {void}
+     */
+    function sanitizeHtmlNode(rootNode) {
+
+        // ตรวจสอบว่า Input เป็น Element หรือไม่
+        // หากไม่ใช่ Element จะไม่ดำเนินการต่อ
+        if (!(rootNode instanceof Element)) {
+            return;
+        }
+
+        // ค้นหาและลบ Script Element ทั้งหมดภายใน Root
+        rootNode.querySelectorAll('script').forEach(function (scriptEl) {
+            scriptEl.remove();
+        });
+
+        // สร้างรายการ Element ที่ต้องการตรวจสอบ
+        // รวม Root Element และ Element ลูกทั้งหมด
+        const candidateElements = [rootNode];
+
+        rootNode.querySelectorAll('*').forEach(function (el) {
+            candidateElements.push(el);
+        });
+
+        // ตรวจสอบ Attribute ของแต่ละ Element
+        candidateElements.forEach(function (el) {
+
+            // แปลง NamedNodeMap เป็น Array เพื่อวนตรวจสอบ Attribute
+            Array.from(el.attributes).forEach(function (attr) {
+
+                // แปลงชื่อ Attribute และค่าให้เป็นตัวพิมพ์เล็ก
+                // เพื่อลดปัญหาการตรวจสอบที่แตกต่างกันของตัวพิมพ์
+                const name = attr.name.toLowerCase();
+                const value = (attr.value || '').trim().toLowerCase();
+
+                // ลบ Attribute ที่เป็น Event Handler
+                // เช่น onclick, onload, onerror
+                // รวมถึง Attribute srcdoc
+                if (name.startsWith('on') || name === 'srcdoc') {
+                    el.removeAttribute(attr.name);
+                    return;
+                }
+
+                // ตรวจสอบ URL ใน Attribute ที่สามารถนำทางหรือโหลด Resource ได้
+                // หากขึ้นต้นด้วย javascript: ให้ลบ Attribute นั้น
+                if ((name === 'href' || name === 'src' || name === 'xlink:href' || name === 'formaction')
+                    && value.startsWith('javascript:')) {
+                    el.removeAttribute(attr.name);
+                }
+            });
+        });
+    }
+
+    /**
+     * ค้นหา Title ของหน้าเว็บจาก HTML Response
+     *
+     * ลำดับความสำคัญ:
+     * 1. HTTP Header: X-SimpleBiz-Title
+     * 2. HTML Document Title
+     * 3. Attribute: data-spa-title
+     * 4. Heading Element: h1 - h6
+     *
+     * @param {Response} response - Fetch Response
+     * @param {Document} parsed - HTML Document ที่ผ่านการ Parse
+     * @param {Element} source - Element ต้นทาง
+     * @returns {string} Title ของหน้าเว็บ
+     */
+    function resolveTitle(response, parsed, source) {
+
+        // ตรวจสอบ Title จาก HTTP Response Header ก่อน
+        const headerTitle = response.headers.get('X-SimpleBiz-Title');
+
+        if (headerTitle && headerTitle.trim() !== '') {
+            return headerTitle.trim();
+        }
+
+        // ตรวจสอบ Title จาก HTML Document
+        if (parsed.title && parsed.title.trim() !== '') {
+            return parsed.title.trim();
+        }
+
+        // ค้นหา Element ที่มี Attribute data-spa-title
+        const marker = parsed.querySelector('[data-spa-title]')
+            || source.querySelector('[data-spa-title]');
+
+        if (!marker) {
+            return '';
+        }
+
+        // อ่านค่า Title จาก Attribute
+        const markerValue = marker.getAttribute('data-spa-title');
+
+        if (markerValue && markerValue.trim() !== '') {
+            return markerValue.trim();
+        }
+
+        // หากไม่มีค่าใน Attribute ให้อ่านข้อความภายใน Element
+        const markerText = marker.textContent || '';
+
+        if (markerText.trim() !== '') {
+            return markerText.trim();
+        }
+
+        // ค้นหา Heading เพื่อใช้เป็น Title สำรอง
+        const heading = source.querySelector('h1, h2, h3, h4, h5, h6')
+            || parsed.querySelector('h1, h2, h3, h4, h5, h6');
+
+        if (!heading) {
+            return '';
+        }
+
+        // ส่งคืนข้อความจาก Heading
+        const headingText = heading.textContent || '';
+        return headingText.trim();
+    }
+
+    /**
+     * ดึงข้อมูล HTML จาก Server ด้วย Fetch API
+     *
+     * ความสามารถ:
+     * - ยกเลิก Request ก่อนหน้าของ Target เดียวกัน
+     * - สร้าง AbortController สำหรับ Request ใหม่
+     * - กำหนด Request Timeout
+     * - ส่ง Cookie และ Session ไปยัง Server
+     * - ตรวจสอบ HTTP Response Status
+     *
+     * @param {string} url - URL ที่ต้องการเรียกใช้งาน
+     * @param {Object} options - ตัวเลือกสำหรับ Fetch API
+     * @param {string} targetSelector - Selector ของ Target
+     * @returns {Promise<Object>} Response และ HTML Response Text
+     */
+    async function fetchHtml(url, options, targetSelector) {
+
+        // ตรวจสอบว่ามี Request ก่อนหน้าทำงานอยู่หรือไม่
+        const previousController = activeControllers.get(targetSelector);
+
+        // ยกเลิก Request ก่อนหน้า
+        if (previousController) {
+            previousController.abort();
+        }
+
+        // สร้าง Controller สำหรับควบคุม Request ใหม่
+        const controller = new AbortController();
+
+        // บันทึก Controller ตาม Target Selector
+        activeControllers.set(targetSelector, controller);
+
+        // กำหนด Timeout สำหรับ Request
+        // หากเกินเวลาที่กำหนดจะยกเลิก Request อัตโนมัติ
+        const timeoutId = window.setTimeout(function () {
+            controller.abort();
+        }, root.constants.requestTimeoutMs);
+
+        try {
+
+            // ส่ง HTTP Request ไปยัง Server
+            const response = await fetch(url, Object.assign({
+
+                // ส่ง Cookie และ Session ของเว็บไซต์ไปด้วย
+                credentials: 'same-origin',
+
+                // อนุญาตให้ติดตาม HTTP Redirect
+                redirect: 'follow',
+
+                // เชื่อมต่อ AbortController กับ Fetch Request
+                signal: controller.signal
+
+            }, options || {}));
+
+            // ตรวจสอบสถานะ HTTP Response
+            if (!response.ok) {
+                throw new Error('HTTP ' + response.status);
+            }
+
+            // อ่าน Response Body ในรูปแบบข้อความ HTML
+            const responseText = await response.text();
+
+            // ส่งคืน Response และ HTML ที่ได้รับ
+            return {
+                response: response,
+                responseText: responseText
+            };
+
+        } finally {
+
+            // ยกเลิก Timeout เมื่อ Request สิ้นสุด
+            window.clearTimeout(timeoutId);
+
+            // ลบ Controller เฉพาะตัวที่ยังเป็น Request ปัจจุบัน
+            // ป้องกัน Request เก่าลบ Controller ของ Request ใหม่
+            if (activeControllers.get(targetSelector) === controller) {
+                activeControllers.delete(targetSelector);
+            }
+        }
+    }
+
+    /**
+     * ฟังก์ชันหลักสำหรับดำเนินการ SPA Request
+     *
+     * รับ Options จาก SPA Router แล้วดำเนินการโหลด HTML
+     * และอัปเดตเนื้อหาบนหน้าเว็บตาม Target ที่กำหนด
+     *
+     * ขั้นตอนการทำงาน:
+     * 1. เตรียมค่าต่าง ๆ จาก Options
+     * 2. สร้าง Request ID
+     * 3. สร้าง HTTP Headers
+     * 4. แจ้ง Event ก่อนเริ่ม Request
+     * 5. เปิด Loading State และปิด Trigger
+     * 6. ส่ง Request ไปยัง Server
+     * 7. ตรวจสอบ Request ID
+     * 8. Parse HTML Response
+     * 9. นำ HTML ไป Render ลง DOM
+     * 10. อัปเดต Page Title
+     * 11. จัดการ Browser History
+     * 12. แจ้ง Event หลัง Render สำเร็จ
+     * 13. จัดการ Error และคืนค่าสถานะ Element
+     *
+     * @param {Object} options - ตัวเลือกสำหรับ SPA Request
+     * @returns {Promise<void>}
+     */
+    root.performRequest = async function performRequest(options) {
+
+        // URL ที่ต้องการเรียกใช้งาน
+        const url = options.url;
+
+        // Element ที่เป็นตัวเริ่มต้น Request เช่น Link หรือ Button
+        const trigger = options.trigger || null;
+
+        // Target ที่ต้องการนำ HTML ไปแสดงผล
+        const targetSelector = options.targetSelector
+            || root.constants.defaultTargetSelector;
+
+        // สร้าง Request ID ใหม่
+        const requestId = ++requestSequence;
+
+        // บันทึก Request ID ล่าสุดของ Target นี้
+        latestRequestIdByTarget.set(targetSelector, requestId);
+
+        // รูปแบบการเปลี่ยนแปลง DOM
+        const swapMode = options.swapMode || 'innerHTML';
+
+        // Element ที่ต้องการแสดง Loading State
+        const loadingSelector = options.loadingSelector || targetSelector;
+
+        // รูปแบบการเลื่อนหน้าจอหลัง Render
+        const scrollMode = options.scrollMode || 'none';
+
+        // กำหนดว่าจะเพิ่ม URL ลง Browser History หรือไม่
+        const pushHistory = options.pushHistory === true;
+
+        // กำหนดว่าจะเขียนทับ URL ปัจจุบันหรือไม่
+        const replaceHistory = options.replaceHistory === true;
+
+        // HTTP Method เช่น GET, POST, PUT, DELETE
+        const method = options.method || 'GET';
+
+        // ข้อมูลที่จะส่งไปยัง Server
+        const body = options.body || null;
+
+        // HTTP Headers เพิ่มเติมจากผู้เรียกใช้งาน
+        const extraHeaders = options.headers || {};
+
+        // รวม Headers พื้นฐานของ SPA กับ Headers เพิ่มเติม
+        const headers = Object.assign(
+            {},
+            root.buildRequestHeaders(targetSelector),
+            extraHeaders
+        );
+
+        // แจ้ง Event ก่อนเริ่มเปลี่ยนหน้า
+        root.emit('spa:before-navigate', {
+            url: url,
+            targetSelector: targetSelector,
+            trigger: trigger
+        });
+
+        // แจ้ง Event ก่อนส่ง HTTP Request
+        root.emit('spa:before-request', {
+            url: url,
+            targetSelector: targetSelector,
+            trigger: trigger
+        });
+
+        // บันทึก Request ID ล่าสุดของ Loading Selector
+        // ใช้ตรวจสอบว่าใครเป็นผู้รับผิดชอบ Loading State ปัจจุบัน
+        loadingRequestIdBySelector.set(loadingSelector, requestId);
+
+        // เปิด Loading State
+        root.setElementLoading(loadingSelector, true);
+
+        // หากมี Trigger ให้บันทึก Request ID และปิดการใช้งานชั่วคราว
+        if (trigger) {
+            triggerRequestId.set(trigger, requestId);
+            root.setTriggerDisabled(trigger, true);
+        }
+
+        try {
+
+            // ส่ง Request และรอรับ HTML จาก Server
+            const fetched = await fetchHtml(url, {
+                method: method,
+                body: body,
+                headers: headers
+            }, targetSelector);
+
+            // ตรวจสอบว่า Request นี้ยังเป็น Request ล่าสุดของ Target หรือไม่
+            // หากมี Request ใหม่เกิดขึ้นแล้ว จะไม่ Render ข้อมูลเก่า
+            if (latestRequestIdByTarget.get(targetSelector) !== requestId) {
+                return;
+            }
+
+            // อ่าน URL จริงหลังจาก Server ทำ Redirect
+            const finalUrl = fetched.response.url || url;
+
+            // แปลง HTML Text ให้เป็น Document Object
+            const parsed = root.parseHtml(fetched.responseText);
+
+            // ค้นหา Element ต้นทางที่จะนำมา Render
+            const source = readSourceFromResponse(parsed, targetSelector);
+
+            // ตรวจสอบว่าพบเนื้อหาที่ต้องการ Render หรือไม่
+            if (!source) {
+                throw new Error('No source content found for SPA render');
+            }
+
+            // นำ HTML จาก Server ไปแสดงผลใน DOM
+            // ภายในจะ Clone และกรอง HTML ก่อน Render
+            applySwap(targetSelector, swapMode, source);
+
+            // ค้นหา Title ของหน้าเว็บ
+            const resolvedTitle = resolveTitle(
+                fetched.response,
+                parsed,
+                source
+            );
+
+            // อัปเดต Title ของ Browser Tab
+            if (resolvedTitle !== '') {
+                document.title = resolvedTitle;
+            }
+
+            // เขียนทับ URL ปัจจุบันใน Browser History
+            if (replaceHistory) {
+                window.history.replaceState(
+                    {
+                        spa: true,
+                        url: finalUrl,
+                        targetSelector: targetSelector
+                    },
+                    '',
+                    finalUrl
+                );
+
+            // เพิ่ม URL ใหม่ลง Browser History
+            } else if (pushHistory) {
+                window.history.pushState(
+                    {
+                        spa: true,
+                        url: finalUrl,
+                        targetSelector: targetSelector
+                    },
+                    '',
+                    finalUrl
+                );
+            }
+
+            // เลื่อนหน้าจอกลับไปด้านบนหลัง Render
+            if (scrollMode === 'top') {
+                window.scrollTo({
+                    top: 0,
+                    behavior: 'auto'
+                });
+            }
+
+            // ค้นหา Target อีกครั้งหลังจาก Render
+            // เพื่อให้ได้ Element ตัวใหม่ในกรณีที่ใช้ outerHTML
+            const renderedTarget = document.querySelector(targetSelector);
+
+            // แจ้ง Event เมื่อ Render HTML สำเร็จ
+            // ส่ง Target Element ไปด้วยเพื่อให้โมดูลอื่นนำไปใช้งานได้
+            root.emit('spa:after-render', {
+                url: finalUrl,
+                targetSelector: targetSelector,
+                trigger: trigger,
+                target: renderedTarget
+            });
+
+            // แจ้ง Event เมื่อการเปลี่ยนหน้าสำเร็จ
+            root.emit('spa:after-navigate', {
+                url: finalUrl,
+                targetSelector: targetSelector,
+                trigger: trigger
+            });
+
+        } catch (error) {
+
+            // ตรวจสอบว่า Request ถูกยกเลิกหรือไม่
+            if (error && error.name === 'AbortError') {
+
+                // แจ้ง Event เมื่อ Request ถูกยกเลิก
+                root.emit('spa:abort', {
+                    url: url,
+                    targetSelector: targetSelector,
+                    trigger: trigger
+                });
+
+                // เพิ่ม Property เพื่อระบุว่าเป็นการยกเลิก Request
+                error.cancelled = true;
+
+                // ส่ง Error กลับไปยังผู้เรียกใช้งาน
+                throw error;
+            }
+
+            // แจ้ง Event เมื่อเกิดข้อผิดพลาดระหว่าง Request
+            root.emit('spa:error', {
+                url: url,
+                targetSelector: targetSelector,
+                trigger: trigger,
+                message: error && error.message
+                    ? error.message
+                    : 'SPA request failed'
+            });
+
+            // ส่ง Error กลับไปยังผู้เรียกใช้งาน
+            throw error;
+
+        } finally {
+
+            // ตรวจสอบว่า Request นี้ยังเป็นเจ้าของ Loading State หรือไม่
+            // ป้องกัน Request เก่าปิด Loading ของ Request ใหม่
+            if (loadingRequestIdBySelector.get(loadingSelector) === requestId) {
+
+                // ลบ Request ID ออกจาก Loading Map
+                loadingRequestIdBySelector.delete(loadingSelector);
+
+                // ปิด Loading State
+                root.setElementLoading(loadingSelector, false);
+            }
+
+            // ตรวจสอบว่า Request นี้ยังเป็นเจ้าของ Trigger หรือไม่
+            // ป้องกัน Request เก่าเปิดใช้งาน Trigger ของ Request ใหม่
+            if (trigger && triggerRequestId.get(trigger) === requestId) {
+
+                // ลบ Request ID ออกจาก WeakMap
+                triggerRequestId.delete(trigger);
+
+                // เปิดใช้งาน Trigger กลับมาอีกครั้ง
+                root.setTriggerDisabled(trigger, false);
+            }
+        }
+    };
+
+    // ส่ง Object หลักกลับไปยัง Window
+    // เพื่อให้ไฟล์ JavaScript ส่วนอื่นของ SimpleBiz SPA เรียกใช้งานได้
+    window.SimpleBizSpa = root;
+
+})();
