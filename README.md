@@ -28,7 +28,8 @@ SimpleBiz MVC Framework V2 เป็น PHP Framework ที่ออกแบ�
 
 ### 🎯 เหมาะสำหรับ
 - **เว็บไซต์องค์กร** และ **ระบบอีคอมเมิร์ซ**
-- **RESTful API** สำหรับ Mobile และ SPA Applications  
+- **RESTful API** สำหรับ Mobile และ SPA Applications
+- **Hybrid MPA/SPA Web Apps** ที่ต้องการความยืดหยุ่นรายหน้า
 - **ระบบจัดการองค์กร** (HR, CRM, ERP)
 - **ระบบราชการ** และ **หน่วยงานสาธารณะ**
 - **Rapid Prototyping** และ **MVP Development**
@@ -53,6 +54,7 @@ SimpleBiz MVC Framework V2 เป็น PHP Framework ที่ออกแบ�
 - ✅ **Form Helpers** - สร้างฟอร์มอัตโนมัติ
 - ✅ **Asset Management** - จัดการ CSS/JS
 - ✅ **SEO Friendly URLs** - URL เป็นมิตรกับ SEO
+- ✅ **Hybrid SPA Attributes** - เปิดใช้ SPA แบบ opt-in ผ่าน `data-spa*`
 
 </td>
 <td width="50%">
@@ -185,6 +187,42 @@ SimpleBiz-MVC-Framework-V2/
 ---
 
 ## 💻 การใช้งานพื้นฐาน
+
+## ⚡ Hybrid SPA (บางครั้งเรียก SAP)
+
+SimpleBiz รองรับทั้ง **MPA**, **SPA Navigation**, และ **Partial SPA Load** โดยใช้ HTML attributes แบบ opt-in
+
+### ตัวอย่างใช้งาน
+
+```html
+<!-- MPA ปกติ -->
+<a href="/products">Products</a>
+
+<!-- SPA Navigation -->
+<a href="/products" data-spa>Products</a>
+
+<!-- SPA Partial Load -->
+<a href="/products/latest"
+   data-spa-load
+   data-spa-target="#product-list">
+   Load Products
+</a>
+<div id="product-list"></div>
+```
+
+```html
+<!-- SPA Form -->
+<form action="/employees"
+      method="POST"
+      data-spa-form
+      data-spa-target="#app-content">
+  <?= \App\Helpers\FormHelper::csrfField() ?>
+  <button type="submit">Save</button>
+</form>
+```
+
+> หมายเหตุ: ในหน้า partial ควรใส่ marker title เพื่อให้ชื่อแท็บอัปเดตในโหมด SPA  
+> ตัวอย่าง: `<span data-spa-title="รายละเอียดพนักงาน" hidden></span>`
 
 ### สร้าง Controller
 ```php
@@ -452,6 +490,8 @@ class ValidatorTest extends TestCase
 ## 📚 เอกสาร
 
 - 📖 **[Framework Capabilities](docs/framework-capabilities.md)** - ความสามารถของ Framework
+- ⚡ **[SPA Guide](docs/spa/README.md)** - คู่มือ Hybrid SPA แบบละเอียด
+- 🧩 **[SPA Examples](docs/spa/examples.md)** - ตัวอย่าง `data-spa*` แบบ copy-paste
 - 🚀 **[Deployment Guide](docs/deployment-guide.md)** - คู่มือ deployment  
 - 📋 **[Core Documentation](docs/Cores/)** - เอกสาร Core components
 - 🔧 **[Configuration](config/)** - ไฟล์การตั้งค่า
