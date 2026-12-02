@@ -199,6 +199,30 @@ final class RouterDispatchTest extends TestCase
         $this->assertStringContainsString('"blocked":true', $output);
     }
 
+    public function testSpaRequestIncludesCsrfHeaderOnResponse(): void
+    {
+        \App\Core\Response::clearLastSentHeaders();
+        \App\Core\Session::start();
+        \App\Core\Session::generateCsrfToken();
+
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $_SERVER['REQUEST_URI'] = '/resp';
+        $_SERVER['SCRIPT_NAME'] = '/index.php';
+        $_SERVER['HTTP_X_SIMPLEBIZ_SPA'] = '1';
+
+        $router = new Router();
+        $router->get('/resp', Fixtures\ResponseController::class . '@index');
+
+        ob_start();
+        $router->dispatch(new Request());
+        ob_end_clean();
+
+        $headers = \App\Core\Response::getLastSentHeaders();
+        $this->assertTrue(
+            count(array_filter($headers, fn($h) => str_starts_with($h, 'X-CSRF-TOKEN: '))) === 1
+        );
+    }
+
     public function testCorsMiddlewareAggregatesHeadersAndRouterEmitsThem(): void
     {
         \App\Core\Response::clearLastSentHeaders();

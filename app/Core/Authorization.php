@@ -124,16 +124,18 @@ class Authorization
             $cached = Session::get('_auth_permissions', null);
             if (is_array($cached)) {
                 // รองรับทั้งรูปแบบเก่า (array of permissions) และรูปแบบใหม่ (array with 'perms' and 'ts')
+                $forceRefresh = false;
                 if (isset($cached['perms']) && is_array($cached['perms'])) {
                     $permsCached = $cached['perms'];
                     $ts = (int)($cached['ts'] ?? 0);
                 } else {
                     $permsCached = $cached;
                     $ts = 0;
+                    $forceRefresh = true;
                 }
 
                 $ttl = (int) Config::get('auth.permission_cache_ttl', 3600);
-                if ($ttl > 0 && $ts > 0 && (time() - $ts) > $ttl) {
+                if ($forceRefresh || ($ttl > 0 && $ts > 0 && (time() - $ts) > $ttl)) {
                     // หมดอายุ — ดำเนินการโหลดใหม่
                 } else {
                     $allowed = in_array($permission, $permsCached, true);

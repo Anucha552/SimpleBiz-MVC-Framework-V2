@@ -1079,7 +1079,7 @@ final class Auth
         }
 
         if (is_array($allPermissions)) {
-            Session::set('_auth_permissions', $allPermissions);
+            Session::set('_auth_permissions', ['perms' => $allPermissions, 'ts' => time()]);
             return;
         }
 
@@ -1105,6 +1105,6 @@ final class Auth
             }
         }
 
-        Session::set('_auth_permissions', $normalized ?? []);
+        Session::set('_auth_permissions', ['perms' => ($normalized ?? []), 'ts' => time()]);
     }
 }

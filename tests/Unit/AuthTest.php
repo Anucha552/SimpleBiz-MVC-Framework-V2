@@ -76,6 +76,12 @@ final class AuthTest extends TestCase
         $this->assertTrue(\App\Core\Auth::check());
         $this->assertSame(1, \App\Core\Auth::id());
         $this->assertIsArray(\App\Core\Auth::user());
+
+        $cached = \App\Core\Session::get('_auth_permissions');
+        $this->assertIsArray($cached);
+        $this->assertArrayHasKey('perms', $cached);
+        $this->assertArrayHasKey('ts', $cached);
+        $this->assertIsInt($cached['ts']);
     }
 
     public function testInactiveUserSessionIsRejectedAndRememberTokenRevoked(): void

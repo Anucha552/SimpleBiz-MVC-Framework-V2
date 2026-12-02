@@ -122,6 +122,28 @@
         return el ? el.getAttribute('content') : '';
     };
 
+    /**
+     * อัปเดต CSRF Token ใน meta tag ปัจจุบัน (หรือสร้างใหม่ถ้ายังไม่มี)
+     *
+     * @param {string} token ค่า token ใหม่
+     */
+    root.setCsrfToken = function setCsrfToken(token) {
+        if (typeof token !== 'string' || token.trim() === '') {
+            return;
+        }
+
+        const normalized = token.trim();
+        let el = document.querySelector(root.constants.csrfMetaSelector);
+
+        if (!el) {
+            el = document.createElement('meta');
+            el.setAttribute('name', 'csrf-token');
+            document.head.appendChild(el);
+        }
+
+        el.setAttribute('content', normalized);
+    };
+
 
     // --------------------------------------------------
     // URL Origin Validation

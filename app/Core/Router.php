@@ -303,7 +303,7 @@ class Router
                 $response = ErrorHandler::response(405, 'Method Not Allowed')
                     ->withHeader('Allow', implode(', ', $allowedMethods))
                     ->withHeaders($request->getResponseHeaders(), false);
-                $response->send();
+                $this->attachSpaCsrfHeader($response, $request)->send();
                 return;
             }
 
@@ -351,7 +351,8 @@ class Router
 
             // ถ้า middleware คืนค่า Response ให้ส่งและหยุด
             if ($result instanceof Response) {
-                $result->withHeaders($request->getResponseHeaders(), false)->send();
+                $response = $result->withHeaders($request->getResponseHeaders(), false);
+                $this->attachSpaCsrfHeader($response, $request)->send();
                 return;
             }
             
@@ -418,6 +419,7 @@ class Router
             if ($isApiRequest) {
                 ErrorHandler::response(500, 'เกิดข้อผิดพลาดระหว่างประมวลผล กรุณาลองใหม่อีกครั้ง')
                     ->withHeaders($request->getResponseHeaders(), false)
+                    ->withHeader('X-CSRF-TOKEN', Session::getCsrfToken() ?? Session::generateCsrfToken())
                     ->send();
                 return;
             }
@@ -425,6 +427,7 @@ class Router
             Session::flash('error', 'เกิดข้อผิดพลาดระหว่างประมวลผล กรุณาลองใหม่อีกครั้ง');
             \App\Helpers\UrlHelper::back('/')
                 ->withHeaders($request->getResponseHeaders(), false)
+                ->withHeader('X-CSRF-TOKEN', Session::getCsrfToken() ?? Session::generateCsrfToken())
                 ->send();
             return;
         }
@@ -454,8 +457,24 @@ class Router
         }
 
         if ($response instanceof Response) {
-            $response->withHeaders($request->getResponseHeaders(), false)->send();
+            $response = $response->withHeaders($request->getResponseHeaders(), false);
+            $this->attachSpaCsrfHeader($response, $request)->send();
         }
+    }
+
+    /**
+     * เพิ่ม CSRF token header สำหรับคำขอจาก SPA เพื่อให้ฝั่ง client sync token ได้เสมอ
+     */
+    private function attachSpaCsrfHeader(Response $response, Request $request): Response
+    {
+        if (!$request->isSpaRequest()) {
+            return $response;
+        }
+
+        Session::start();
+        $token = Session::getCsrfToken() ?? Session::generateCsrfToken();
+
+        return $response->withHeader('X-CSRF-TOKEN', $token);
     }
 
     /**

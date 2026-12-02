@@ -70,6 +70,20 @@ final class AuthorizationTest extends TestCase
         $this->assertContains('x', $cached['perms']);
     }
 
+    public function testCanUpgradesLegacyPermissionCacheFormat(): void
+    {
+        $this->setAuthUser(['id' => 12, 'permissions' => '["legacy_perm"]']);
+        Session::set('_auth_permissions', ['legacy_perm']);
+
+        $this->assertTrue(Authorization::can('legacy_perm'));
+
+        $cached = Session::get('_auth_permissions');
+        $this->assertIsArray($cached);
+        $this->assertArrayHasKey('perms', $cached);
+        $this->assertArrayHasKey('ts', $cached);
+        $this->assertContains('legacy_perm', $cached['perms']);
+    }
+
     public function testCanChecksDatabaseUserPermissionWhenNoLocalPerms(): void
     {
         $this->setAuthUser(['id' => 4]);

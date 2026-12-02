@@ -271,6 +271,26 @@
     }
 
     /**
+     * ซิงก์ CSRF token จาก response header กลับเข้า meta tag ฝั่ง client
+     *
+     * @param {Response} response - Fetch Response
+     * @returns {void}
+     */
+    function syncCsrfTokenFromResponse(response) {
+        if (!response || !response.headers) {
+            return;
+        }
+
+        const headerToken = response.headers.get('X-CSRF-TOKEN')
+            || response.headers.get('X-Csrf-Token')
+            || '';
+
+        if (headerToken && typeof root.setCsrfToken === 'function') {
+            root.setCsrfToken(headerToken);
+        }
+    }
+
+    /**
      * ดึงข้อมูล HTML จาก Server ด้วย Fetch API
      *
      * ความสามารถ:
@@ -323,9 +343,13 @@
 
             }, options || {}));
 
+            syncCsrfTokenFromResponse(response);
+
             // ตรวจสอบสถานะ HTTP Response
             if (!response.ok) {
-                throw new Error('HTTP ' + response.status);
+                const error = new Error('HTTP ' + response.status);
+                error.status = response.status;
+                throw error;
             }
 
             // อ่าน Response Body ในรูปแบบข้อความ HTML
@@ -453,11 +477,37 @@
         try {
 
             // ส่ง Request และรอรับ HTML จาก Server
-            const fetched = await fetchHtml(url, {
-                method: method,
-                body: body,
-                headers: headers
-            }, targetSelector);
+            let fetched;
+            try {
+                fetched = await fetchHtml(url, {
+                    method: method,
+                    body: body,
+                    headers: headers
+                }, targetSelector);
+            } catch (error) {
+                const upperMethod = String(method || 'GET').toUpperCase();
+                const canRetry = error
+                    && error.status === 419
+                    && upperMethod !== 'GET'
+                    && upperMethod !== 'HEAD';
+
+                if (!canRetry) {
+                    throw error;
+                }
+
+                const retryHeaders = Object.assign({}, headers);
+                const latestToken = root.getCsrfToken();
+                if (!latestToken) {
+                    throw error;
+                }
+                retryHeaders['X-CSRF-TOKEN'] = latestToken;
+
+                fetched = await fetchHtml(url, {
+                    method: method,
+                    body: body,
+                    headers: retryHeaders
+                }, targetSelector);
+            }
 
             // ตรวจสอบว่า Request นี้ยังเป็น Request ล่าสุดของ Target หรือไม่
             // หากมี Request ใหม่เกิดขึ้นแล้ว จะไม่ Render ข้อมูลเก่า
