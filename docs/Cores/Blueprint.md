@@ -236,9 +236,30 @@ $sql = $blueprint->toCreateSql();
 $stmts = $blueprint->toAlterAddSql();
 ```
 
-จะได้ `array` ของ SQL statements โดย:
-- MySQL: ส่วนใหญ่เป็น `ALTER TABLE ...`
-- SQLite: index จะถูกสร้างด้วย `CREATE INDEX IF NOT EXISTS ...` หรือ `CREATE UNIQUE INDEX IF NOT EXISTS ...`
+สำหรับ migration ให้ใช้ `table()` เพื่อเพิ่มคอลัมน์ ดัชนี และ constraint:
+
+```php
+$this->table('users', function (Blueprint $table) {
+    $table->foreign('role_id')
+          ->references('id')
+          ->on('roles')
+          ->onDelete('SET NULL');
+});
+```
+
+คอลัมน์ `role_id` และตาราง `roles` ต้องมีอยู่แล้ว และข้อมูลเดิมต้องไม่ขัดกับ foreign key
+เมื่อต้องเพิ่มคอลัมน์ใหม่พร้อม foreign key สามารถใช้ `foreignId()` ใน callback เดียวกัน
+
+- MySQL/MariaDB ใช้ `ALTER TABLE` โดยฐานข้อมูลตรวจสอบ constraint และข้อมูล
+- SQLite สร้างตารางใหม่ภายใน transaction พร้อมคัดลอกข้อมูล ดัชนี และ trigger เดิม
+  จึงอาจใช้เวลาสำหรับตารางขนาดใหญ่ และไม่สามารถเรียก `table()` ภายใน transaction ที่เปิดอยู่แล้ว
+- SQLite ข้าม index ชื่อเดิมที่มีนิยามตรงกัน แต่จะแจ้ง error หากชื่อซ้ำและนิยามต่างกัน
+- SQLite ไม่สามารถเพิ่ม table constraint ด้วย `toAlterAddSql()` โดยตรง ให้ใช้ `table()` แทน
+- `toAlterAddSql()` คืนค่า SQL เท่านั้น จึงไม่ตรวจว่า index ที่มีอยู่ตรงกับนิยามที่ต้องการหรือไม่
+- การเพิ่ม primary key หรือ constraint ที่ขัดกับโครงสร้างหรือข้อมูลเดิมจะเกิด error ไม่ได้แก้ข้อมูลเดิมให้อัตโนมัติ
+- ใช้ `Schema::dropForeignKeys($this->db, 'users', ['fk_users_role_id'])` เพื่อลบ foreign key
+  ที่สร้างโดย Blueprint ใน migration; SQLite จะสร้างตารางใหม่ และต้องระบุชื่อ constraint ที่สร้างโดย Blueprint
+- `table()` ยังไม่มีเมธอดสำหรับลบ index หรือเปลี่ยนชนิดคอลัมน์
 
 ---
 

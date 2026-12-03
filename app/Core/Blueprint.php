@@ -854,9 +854,10 @@ class Blueprint
      * $sql = $blueprint->toCreateSql();
      * ```
      * 
-     * @return string คืนค่าคำสั่ง SQL สำหรับการสร้างตาราง
+     * @param bool $sqliteAlterIndexes สร้าง SQLite unique indexes แยกสำหรับการแก้ไขตาราง
+     * @return array|string คืนค่าคำสั่ง SQL สำหรับการสร้างตาราง
      */
-    public function toCreateSql(): array|string
+    public function toCreateSql(bool $sqliteAlterIndexes = false): array|string
     {
         $driver = $this->getDriver();
         $parts = [];
@@ -909,11 +910,14 @@ class Blueprint
         foreach ($this->indexes as $ix) {
             $cols = implode(', ', array_map([$this, 'escapeName'], $ix['columns']));
             if ($driver === 'sqlite') {
-                if ($ix['type'] === 'UNIQUE') {
+                if ($ix['type'] === 'UNIQUE' && !$sqliteAlterIndexes) {
                     $parts[] = "UNIQUE ({$cols})";
                 } else {
-                    $indexName = $this->escapeName($this->table . '_' . implode('_', $ix['columns']) . '_idx');
-                    $indexStatements[] = 'CREATE INDEX IF NOT EXISTS ' . $indexName . ' ON ' . $this->escapeName($this->table) . ' (' . $cols . ')';
+                    $unique = $ix['type'] === 'UNIQUE';
+                    $suffix = $unique ? '_unique' : '_idx';
+                    $indexName = $this->escapeName($this->table . '_' . implode('_', $ix['columns']) . $suffix);
+                    $indexStatements[] = 'CREATE ' . ($unique ? 'UNIQUE ' : '') . 'INDEX IF NOT EXISTS ' .
+                        $indexName . ' ON ' . $this->escapeName($this->table) . ' (' . $cols . ')';
                 }
             } else {
                 if ($ix['type'] === 'UNIQUE') {
@@ -966,10 +970,24 @@ class Blueprint
     {
         $driver = $this->getDriver();
         $stmts = [];
+        $indexes = $this->indexes;
+        $primary = $this->primary;
         foreach ($this->columns as $col) {
             if ($col instanceof ColumnDefinition) {
+                if ($driver === 'sqlite' && $col->isAutoIncrement()) {
+                    throw new \RuntimeException('SQLite auto-increment columns require a table rebuild through Schema::table().');
+                }
                 $sql = 'ALTER TABLE ' . $this->escapeName($this->table) . ' ADD COLUMN ' . $col->toSqlDefinition() . ';';
                 $stmts[] = $sql;
+                if ($col->isPrimary() && !($driver === 'sqlite' && $col->isAutoIncrement())) {
+                    $primary[] = $col->getName();
+                }
+                if ($col->isUnique()) {
+                    $indexes[] = ['type' => 'UNIQUE', 'columns' => [$col->getName()]];
+                }
+                if ($col->isIndex()) {
+                    $indexes[] = ['type' => 'INDEX', 'columns' => [$col->getName()]];
+                }
                 continue;
             }
 
@@ -993,10 +1011,11 @@ class Blueprint
             $stmts[] = $sql;
         }
 
-        foreach ($this->indexes as $ix) {
+        foreach ($indexes as $ix) {
             $cols = implode(', ', array_map([$this, 'escapeName'], $ix['columns']));
             if ($driver === 'sqlite') {
-                $indexName = $this->escapeName($this->table . '_' . implode('_', $ix['columns']) . '_idx');
+                $suffix = $ix['type'] === 'UNIQUE' ? '_unique' : '_idx';
+                $indexName = $this->escapeName($this->table . '_' . implode('_', $ix['columns']) . $suffix);
                 if ($ix['type'] === 'UNIQUE') {
                     $stmts[] = 'CREATE UNIQUE INDEX IF NOT EXISTS ' . $indexName . ' ON ' . $this->escapeName($this->table) . ' (' . $cols . ');';
                 } else {
@@ -1009,6 +1028,28 @@ class Blueprint
                     $stmts[] = 'ALTER TABLE ' . $this->escapeName($this->table) . ' ADD INDEX (' . $cols . ');';
                 }
             }
+        }
+
+        if ($driver === 'sqlite' && ($primary || $this->foreignKeys || $this->checks)) {
+            throw new \RuntimeException('SQLite table constraints require a table rebuild through Schema::table().');
+        }
+        if ($primary) {
+            $stmts[] = 'ALTER TABLE ' . $this->escapeName($this->table) . ' ADD PRIMARY KEY (' .
+                implode(', ', array_map([$this, 'escapeName'], array_unique($primary))) . ');';
+        }
+        foreach ($this->checks as $check) {
+            $name = $check['name'] !== null ? 'CONSTRAINT ' . $this->escapeName($check['name']) . ' ' : '';
+            $stmts[] = 'ALTER TABLE ' . $this->escapeName($this->table) . ' ADD ' . $name . 'CHECK (' . $check['expression'] . ');';
+        }
+        foreach ($this->foreignKeys as $fk) {
+            $stmts[] = 'ALTER TABLE ' . $this->escapeName($this->table) . ' ADD ' . $fk->toSql($this->table) . ';';
+        }
+        if ($driver !== 'sqlite' && $stmts) {
+            $prefix = 'ALTER TABLE ' . $this->escapeName($this->table) . ' ';
+            $clauses = array_map(static function (string $statement) use ($prefix): string {
+                return substr($statement, strlen($prefix), -1);
+            }, $stmts);
+            return [$prefix . implode(', ', $clauses) . ';'];
         }
 
         return $stmts;

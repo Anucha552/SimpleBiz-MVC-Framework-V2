@@ -19,9 +19,6 @@ class CreateUserRolesTable extends Migration
 
             $table->index('user_id');
             $table->index('role_id');
-
-            $table->foreign('user_id')->references('id')->on('users')->onDelete('CASCADE');
-            $table->foreign('role_id')->references('id')->on('roles')->onDelete('CASCADE');
         });
     }
 

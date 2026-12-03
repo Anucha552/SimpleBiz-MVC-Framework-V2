@@ -55,6 +55,11 @@ class Database
         return 'sqlite';
     }
 
+    public function getConnection(): PDO
+    {
+        return $this->pdo;
+    }
+
     public function fetch(string $sql, array $params = [])
     {
         $sql = str_ireplace('NOW()', "datetime('now')", $sql);

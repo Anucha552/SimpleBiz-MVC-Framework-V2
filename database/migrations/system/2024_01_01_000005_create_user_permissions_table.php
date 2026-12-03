@@ -19,8 +19,6 @@ class CreateUserPermissionsTable extends Migration
 
             $table->index('user_id');
             $table->index('permission');
-
-            $table->foreign('user_id')->references('id')->on('users')->onDelete('CASCADE');
         });
     }
 

@@ -4,7 +4,7 @@
 
 ```text
 database/migrations/
-├── system/      - users, roles, user_roles, role_permissions, user_permissions (5 migrations)
+├── system/      - users, roles, user_roles, role_permissions, user_permissions และ foreign keys (6 migrations)
 └── employee/    - departments, employees (2 migrations)
 ```
 
@@ -60,6 +60,13 @@ php console migrate:fresh --force
 | 2024_01_01_000003_create_user_roles_table | user_roles |
 | 2024_01_01_000004_create_role_permissions_table | role_permissions |
 | 2024_01_01_000005_create_user_permissions_table | user_permissions |
+| 2024_01_01_000006_add_foreign_table | foreign keys ของตาราง system |
+
+Foreign key ของตาราง system จะเพิ่มหลังจากสร้างตารางทั้งหมดแล้ว และ rollback ของ
+`000006` จะลบเฉพาะ foreign key ไม่ลบตารางหรือข้อมูล การเปลี่ยนลำดับนี้ออกแบบสำหรับ
+ฐานข้อมูลใหม่; ฐานข้อมูลที่เคยรัน migration เดิมต้องวางแผนแยกก่อนนำไปใช้
+หาก MySQL ล้มเหลวระหว่างเพิ่มหรือลบ foreign key ให้ตรวจ schema ก่อนรันซ้ำ เพราะ
+การเปลี่ยนแปลงหลายตารางไม่เป็น transaction เดียวกัน
 
 ### Employee Module
 **ไฟล์:** `database/migrations/employee/`

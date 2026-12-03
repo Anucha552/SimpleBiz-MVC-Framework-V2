@@ -19,8 +19,6 @@ class CreateRolePermissionsTable extends Migration
 
             $table->index('role_id');
             $table->index('permission');
-
-            $table->foreign('role_id')->references('id')->on('roles')->onDelete('CASCADE');
         });
     }
 
