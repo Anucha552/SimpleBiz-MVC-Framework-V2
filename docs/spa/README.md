@@ -1,4 +1,4 @@
-# SimpleBiz SPA Guide
+# คู่มือใช้งาน SimpleBiz Hybrid SPA
 
 เอกสารนี้อธิบายการใช้งานระบบ SPA แบบ Hybrid ของ SimpleBiz โดยไม่ทิ้งโครงสร้าง PHP MVC เดิม
 
@@ -12,13 +12,15 @@ SimpleBiz รองรับ 3 โหมดพร้อมกัน:
 
 ระบบเป็นแบบ **opt-in** ผ่าน HTML attributes ดังนั้นหากไม่ใส่ `data-spa*` จะทำงานแบบ MPA ตามปกติ
 
+เริ่มจาก [ตัวอย่างตั้งแต่ต้นจนจบ](./examples.md) หรืออ่านคู่มือนี้สำหรับรายละเอียดแต่ละตัวเลือก
+
 ## ไฟล์สำคัญ
 
-- Layout หลัก: [app/Views/layouts/main.php](/home/anucha/Test-SimpleBiz/test/mybookstore/app/Views/layouts/main.php)
+- Layout ตัวอย่าง: [main.php](../../app/Views/layouts/main.php)
 - Starter templates:
-  - [app/Views/layouts/starter.php](/home/anucha/Test-SimpleBiz/test/mybookstore/app/Views/layouts/starter.php)
-  - [app/Views/layouts/starter-minimal.php](/home/anucha/Test-SimpleBiz/test/mybookstore/app/Views/layouts/starter-minimal.php)
-- SPA scripts: [public/assets/js/spa/](/home/anucha/Test-SimpleBiz/test/mybookstore/public/assets/js/spa)
+  - [starter.php](../../app/Views/layouts/starter.php)
+  - [starter-minimal.php](../../app/Views/layouts/starter-minimal.php)
+- SPA scripts: [public/assets/js/spa/](../../public/assets/js/spa/)
   - `ui.js`
   - `core.js`
   - `loader.js`
@@ -43,9 +45,41 @@ SimpleBiz รองรับ 3 โหมดพร้อมกัน:
 </div>
 ```
 
-3. SPA script bundle ครบชุด
+3. โหลด script ตามลำดับก่อน `</body>` เช่น:
 
-> หากขาดข้อใดข้อหนึ่ง SPA จะทำงานไม่ครบหรือ fallback เป็น MPA
+```php
+<script src="<?= UrlHelper::assetVersioned('assets/js/spa/ui.js') ?>"></script>
+<script src="<?= UrlHelper::assetVersioned('assets/js/spa/core.js') ?>"></script>
+<script src="<?= UrlHelper::assetVersioned('assets/js/spa/loader.js') ?>"></script>
+<script src="<?= UrlHelper::assetVersioned('assets/js/spa/router.js') ?>"></script>
+<script src="<?= UrlHelper::assetVersioned('assets/js/spa/forms.js') ?>"></script>
+<script src="<?= UrlHelper::assetVersioned('assets/js/spa/api.js') ?>"></script>
+<script src="<?= UrlHelper::assetVersioned('assets/js/spa/index.js') ?>"></script>
+```
+
+ตัวอย่างนี้ต้อง `use App\Helpers\UrlHelper;` และ
+`use App\Helpers\FormHelper;` ใน PHP layout ด้วย ระบบเพิ่ม class `spa-loading`
+และ `aria-busy` ระหว่างโหลด แต่ต้องกำหนด CSS สำหรับรูปลักษณ์เอง
+
+> หากขาด script หรือ target ระบบอาจทำงานไม่ครบหรือเกิด error ไม่ควรพึ่งการ fallback เสมอไป
+
+## Server ตอบกลับอย่างไร
+
+ลิงก์ ฟอร์ม และ JavaScript API ของ SPA ส่ง `X-SimpleBiz-SPA: 1` และ
+`X-SimpleBiz-Target` พร้อม selector เป้าหมาย Controller ที่ใช้ `responseView()`
+จะ render **เฉพาะ view** สำหรับ SPA หากผลไม่ว่าง; สำหรับ request ปกติ หรือ view
+ที่ render แล้วว่าง จะ render พร้อม layout ที่กำหนด ดู
+[Controller.php](../../app/Core/Controller.php) และ
+[EmployeeController.php](../../app/Controllers/Web/EmployeeController.php)
+
+Browser ค้นหา source ใน response ตามลำดับ: element ที่ตรงกับ target,
+`#app-content` แล้วจึงใช้ `<body>` หากไม่พบ target ในหน้าปัจจุบันจะเกิด error
+`innerHTML` นำเนื้อหาภายใน source มาแทน target; `outerHTML` แทนทั้ง element
+จึงควรส่ง element ที่มี selector เดิมกลับมาด้วยหากต้องใช้ target ซ้ำ ส่วน
+`beforebegin` และ `afterend` แทรก source ก่อนหรือหลัง target
+
+Response ควรเป็น HTML ที่ server สร้างและ escape แล้ว ไม่ใช่ JSON API และ URL
+สำหรับ Back/Forward หรือเปิดใหม่ต้องรองรับ request แบบปกติด้วย
 
 ## การอัปเดต `<title>` ในโหมด SPA (สำคัญ)
 
@@ -59,6 +93,71 @@ SimpleBiz รองรับ 3 โหมดพร้อมกัน:
 คำแนะนำ:
 - ใส่ไว้ใกล้ส่วน `section('title')` ของ view นั้น ๆ
 - ค่าของ `data-spa-title` ควรตรงกับ title ที่ต้องการให้ browser แสดง
+- ระบบตรวจ `X-SimpleBiz-Title` ก่อน ตามด้วย `<title>` และ `data-spa-title` จาก response;
+  หาก marker มีค่าว่างจะใช้ข้อความภายใน marker หรือ heading แต่หากไม่มี marker
+  เลย ระบบไม่ใช้ heading เป็น fallback
+- title ถูกพิจารณาสำหรับ partial load ด้วย ไม่ใช่เฉพาะ navigation
+
+## ข้อมูลหน้าสำหรับ SPA
+
+View สามารถส่งข้อมูลให้ JavaScript ของแอปผ่าน metadata ได้ โดยวาง marker
+ใน view ที่ส่งกลับเมื่อเปลี่ยนหน้า (ไม่ใช่เฉพาะใน layout):
+
+```php
+<?= $this->spaPage(['page' => 'my-drive']) ?>
+```
+
+`spaPage()` คืนค่า HTML marker โดยแปลง array เป็น JSON object และ escape สำหรับ
+HTML attribute; หากแปลง JSON ไม่ได้จะส่ง `JsonException` ข้อมูลนี้มองเห็นได้ใน
+เบราว์เซอร์ จึงไม่ควรใส่ข้อมูลลับ และแต่ละ response ควรมี marker ไม่เกินหนึ่งรายการ
+
+```js
+document.addEventListener('spa:after-render', function (event) {
+    const meta = event.detail.pageMeta;
+    if (meta) {
+        console.log(meta.page);
+    }
+});
+```
+
+`pageMeta` เป็น object เมื่อมี marker และเป็น `null` เมื่อไม่มี marker หรือไม่ใช่
+การเปลี่ยนหน้าหลัก การเปลี่ยนหน้าหลักหมายถึง navigation ด้วยลิงก์ `data-spa`,
+`SimpleBiz.router.navigate()` หรือ Back/Forward ที่ใช้ target เริ่มต้นและ swap แบบ
+`innerHTML`/`outerHTML` โดยการส่งฟอร์ม, `data-spa-load` และ `router.load()` ไม่ส่ง
+metadata เพื่อไม่ให้ส่วนย่อยเปลี่ยนสถานะหน้าหลัก หาก metadata ผิดรูปแบบหรือมี
+หลาย marker การเปลี่ยนหน้าจะล้มเหลวก่อน swap และแจ้ง `spa:error`
+
+### อัปเดตข้อความและ class โดยไม่เขียน JavaScript
+
+```php
+<?= $this->spaPage(['page' => 'my-drive', 'heading' => 'ไฟล์ของฉัน']) ?>
+```
+
+```html
+<a href="/my-drive" data-spa
+   data-spa-key="page" data-spa-equals="my-drive"
+   data-spa-class="menu-selected" data-spa-aria-current>My Drive</a>
+<h1 data-spa-text="heading">ไฟล์ของฉัน</h1>
+```
+
+เมื่อ navigation หรือ history เปลี่ยนหน้าหลักสำเร็จ framework จะนำ `heading`
+ไปแสดงเป็นข้อความ และเพิ่มหรือลบ class `menu-selected` ตามว่า `page` ตรงกับ
+`my-drive` หรือไม่ โดย `data-spa-aria-current` กำหนด `aria-current="page"`
+เมื่อค่าตรงกัน class ที่ใช้สามารถตั้งชื่อและเขียน CSS เองได้
+
+- `data-spa-text` ระบุ key สำหรับข้อความ ใช้ `textContent` ไม่แปลเป็น HTML
+- `data-spa-key` และ `data-spa-equals` ระบุ key และค่าที่จะเปรียบเทียบ
+- `data-spa-class` ระบุ class หนึ่งชื่อบน element นั้น
+- `data-spa-aria-current` เป็นตัวเลือกสำหรับสถานะลิงก์หน้าปัจจุบัน
+- key ใช้เฉพาะระดับบนสุด; string, number, boolean เปรียบเทียบเป็นข้อความ ส่วน null เป็นข้อความว่าง
+  หากไม่มี key จะคงค่าเดิม; object/array หรือชื่อ class ไม่ถูกต้องจะข้าม binding และแจ้งเตือนใน console
+- `data-spa-text` แทนข้อความ **และลูกทั้งหมด** ของ element นั้น จึงไม่ควรใช้กับ element ที่มีปุ่มหรือ markup ที่ต้องเก็บไว้
+- กำหนดสถานะเริ่มต้นด้วย PHP/HTML สำหรับการโหลดหน้าแบบปกติ เพราะ binding ทำงานหลัง SPA navigation เท่านั้น
+- `data-spa-title` ยังคงทำงานตามเดิมและต้องระบุแยกต่างหาก
+
+`spa:after-bind` เกิดหลัง binding และก่อน `spa:after-render` เมื่อมี metadata;
+event ทั้งสองมี `detail.operation` เป็น `navigation`, `partial`, `history` หรือ
+`null` สำหรับ request อื่น เช่น ฟอร์ม ค่า `history` ไม่แยก Back กับ Forward
 
 ## Attribute ที่รองรับ
 
@@ -72,7 +171,7 @@ SimpleBiz รองรับ 3 โหมดพร้อมกัน:
 - `data-spa-loading` — selector ของ element ที่จะติดสถานะ loading
 - `data-spa-disabled` — disable trigger ระหว่าง request
 - `data-spa-confirm` — ข้อความยืนยันก่อนยิง request
-- `data-spa-scroll` — การ scroll หลังสำเร็จ (`top`, `none`)
+- `data-spa-scroll` — กำหนด `top` เพื่อเลื่อนขึ้นบน
 - `data-spa-reset` — reset form หลังสำเร็จ (เฉพาะ `data-spa-form`)
 
 ## Attribute Reference (คืออะไร / ใช้ทำอะไร)
@@ -80,17 +179,25 @@ SimpleBiz รองรับ 3 โหมดพร้อมกัน:
 | Attribute | ใช้กับ | คืออะไร | ใช้ทำอะไร |
 |---|---|---|---|
 | `data-spa` | `<a>` | เปิดโหมด SPA navigation | เปลี่ยนหน้าโดยไม่ reload ทั้งหน้า |
-| `data-spa-load` | `<a>`, `<button>` | เปิดโหมด partial HTML load | โหลดเฉพาะบางส่วนของหน้า โดยไม่เปลี่ยน URL |
+| `data-spa-load` | `<a>` | เปิดโหมด partial HTML load | โหลดเฉพาะบางส่วนของหน้า โดยไม่เปลี่ยน URL |
 | `data-spa-form` | `<form>` | เปิดโหมด submit ฟอร์มผ่าน SPA | ส่งฟอร์มแบบไม่ reload หน้า |
 | `data-spa-target="#selector"` | link/form | ระบุตำแหน่งเป้าหมาย | บอกว่าจะ render HTML ที่โหลดมาไว้ตรงไหน |
 | `data-spa-replace` | `<a>`, `<form>` | ใช้ replace history | ใช้ `history.replaceState` แทน `pushState` |
 | `data-spa-ignore` | `<a>` | ปิด SPA interception | ให้ browser ทำงานปกติ (MPA/default behavior) |
 | `data-spa-swap="..."` | link/form | วิธีแทรก HTML | เลือก `innerHTML`, `outerHTML`, `beforebegin`, `afterend` |
 | `data-spa-loading="#selector"` | link/form | กำหนด loading indicator target | ติดสถานะ loading ระหว่าง request |
-| `data-spa-disabled` | link/form | ปิดการโต้ตอบชั่วคราว | กันกดซ้ำระหว่าง request |
+| `data-spa-disabled` | link/form | สถานะ disabled ระหว่าง request | ฟอร์ม disable controls; ลิงก์ได้รับ `aria-disabled` แต่ไม่ได้ป้องกันการคลิกซ้ำ |
 | `data-spa-confirm="..."` | link/form | ข้อความยืนยันก่อนทำงาน | ให้ผู้ใช้ยืนยันก่อนยิง request |
-| `data-spa-scroll="top\|none"` | link/form | คุมการเลื่อนหน้าหลังสำเร็จ | เลื่อนขึ้นบนสุดหรือไม่เลื่อน |
-| `data-spa-reset` | `<form>` | reset form หลังสำเร็จ | ล้างค่าฟอร์มเมื่อ submit สำเร็จ (ใช้กับ `data-spa-form`) |
+| `data-spa-scroll="top"` | link/form | เลื่อนหน้าขึ้นบนหลังสำเร็จ | navigation และ form เลื่อนขึ้นบนเป็นค่าเริ่มต้น; partial ไม่เลื่อนเป็นค่าเริ่มต้น |
+| `data-spa-reset` | `<form>` | reset form หลังสำเร็จ | ใช้กับ `data-spa-form` ที่ method ไม่ใช่ GET |
+
+`data-spa-scroll="none"` ไม่ได้ปิด scroll สำหรับ navigation หรือ form ในระบบปัจจุบัน
+หากต้องการ navigation โดยไม่เลื่อน ใช้ `SimpleBiz.router.navigate(url, { scroll: 'none' })`;
+partial load ไม่เลื่อนเป็นค่าเริ่มต้น
+
+Router intercept เฉพาะ `<a>` ที่มี `data-spa` หรือ `data-spa-load`; ไม่ intercept
+button ทั่วไป, ลิงก์ anchor (`#...`), download, ลิงก์ต่าง origin, target แท็บอื่น
+หรือการคลิกร่วมกับ Ctrl/Meta/Shift/Alt ตัว browser จัดการกรณีเหล่านี้ตามปกติ
 
 ## JavaScript API
 
@@ -110,23 +217,37 @@ SimpleBiz.router.on('after-render', (event) => {
 });
 ```
 
+`navigate(url, { target, swap, replace, scroll })` คืน Promise และค่าเริ่มต้นคือ
+`#app-content`, `innerHTML`, `replace: false`, `scroll: 'top'`;
+`load(url, { target, swap, scroll })` ไม่เปลี่ยน history และ scroll เริ่มต้นเป็น `none`
+การเรียกด้วย API ควรจัดการ Promise rejection ด้วย `try/catch` หรือ `.catch()`;
+ดูตัวอย่างใน [examples.md](./examples.md)
+
 ## Lifecycle Events
 
 - `spa:before-navigate`
 - `spa:before-request`
+- `spa:after-bind`
 - `spa:after-render`
 - `spa:after-navigate`
 - `spa:error`
 - `spa:abort`
 
 หมายเหตุ:
-- โค้ด JavaScript ที่ต้อง re-init หลัง DOM ถูกแทนที่ ควรผูกกับ `spa:after-render`
-- ใน event `spa:after-render` จะมี `event.detail.target` เป็น element ที่เพิ่งถูก render
+- event ส่งบน `document`; `spa:after-bind` เกิดเฉพาะเมื่อมี page metadata ที่นำมา bind
+- `spa:after-render` มี `detail.url`, `targetSelector`, `trigger`, `target`, `pageMeta`, `operation`;
+  `target` เป็นผลการค้นหา selector หลัง swap และอาจเป็น `null` หลัง `outerHTML`
+- ใช้ `spa:after-render` สำหรับ re-init component ในเนื้อหาใหม่ โดยตรวจ `detail.target` ก่อนใช้
+- `spa:error` อาจมี `status`, `message`, `url`, `targetSelector`, `trigger`;
+  ฟัง `spa:abort` เมื่อต้องการทราบ request ที่ถูกยกเลิก
+- `operation` แสดงชนิด request (`navigation`, `partial`, `history`, หรือ `null` สำหรับฟอร์ม)
+  ไม่ได้หมายความว่ามี metadata เสมอ: target และ swap ต้องตรงเงื่อนไขหน้าหลักด้วย
 
 ## พฤติกรรม fallback
 
 - ลิงก์หรือฟอร์มที่ไม่ผ่านเงื่อนไข SPA จะทำงานแบบ MPA
-- หากโหลดลิงก์หรือส่งฟอร์มไม่สำเร็จ ระบบคงหน้าเดิมและแจ้งข้อผิดพลาด โดยไม่ส่งฟอร์มซ้ำอัตโนมัติ
+- หาก request ของลิงก์หรือฟอร์มล้มเหลวก่อน swap ระบบคงเนื้อหาเดิมและแจ้ง error;
+  ปัญหาหลัง swap อาจทำให้เนื้อหาเปลี่ยนไปแล้ว ไม่ควรสมมติว่าทุก error ย้อน DOM กลับ
 - เมื่อผลการส่งฟอร์มไม่แน่นอน ให้ตรวจสอบผลก่อนส่งอีกครั้ง
 - หาก Back/Forward โหลดไม่สำเร็จ ระบบจะโหลด URL ปัจจุบันแบบ MPA เพื่อให้เนื้อหาตรงกับ URL
 
@@ -140,6 +261,10 @@ SimpleBiz.router.on('after-render', (event) => {
 - ฟอร์ม MPA ที่ไม่ผ่าน CSRF ยังคง redirect พร้อม flash message ตามเดิม
 - ใช้ same-origin guard สำหรับ SPA links
 - SPA loader จะตัด `<script>`, `on*` attributes, `srcdoc` และ `javascript:` URL ออกจาก partial response ก่อน inject
+- การกรองนี้เป็นเพียงการป้องกันเบื้องต้น ไม่ใช่ HTML sanitizer ที่ครอบคลุม XSS ทั้งหมด;
+  server ยังต้อง escape ข้อมูลตามบริบท และไม่ควรเชื่อถือ HTML ที่รับจากผู้ใช้
+- เมื่อส่งฟอร์มที่เปลี่ยนข้อมูลล้มเหลวหรือหมดเวลา ผลฝั่ง server อาจไม่แน่นอน
+  ไม่ควรกดส่งซ้ำโดยไม่ตรวจสอบ; ข้อยกเว้นการ retry 419 ระบุไว้ข้างต้น
 
 ทดสอบพฤติกรรม error ของ SPA ด้วย `node --test tests/js/spa-error.test.js`
 
@@ -147,4 +272,4 @@ SimpleBiz.router.on('after-render', (event) => {
 
 ดูตัวอย่างเต็มได้ที่:
 
-- [docs/spa/examples.md](/home/anucha/Test-SimpleBiz/test/mybookstore/docs/spa/examples.md)
+- [ตัวอย่างการใช้งาน SPA](./examples.md)

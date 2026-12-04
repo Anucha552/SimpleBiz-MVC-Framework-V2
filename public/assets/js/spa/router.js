@@ -116,6 +116,10 @@
             // เฉพาะกรณีที่ไม่ใช่ Partial Load และมี data-spa-replace
             replaceHistory: !isPartialLoad && replaceHistory,
 
+            // ส่ง metadata เฉพาะการเปลี่ยนหน้า ไม่รวม partial load
+            pageNavigation: !isPartialLoad,
+            operation: isPartialLoad ? 'partial' : 'navigation',
+
             // ใช้ GET สำหรับการโหลดหน้าเว็บผ่าน Link
             method: 'GET'
         });
@@ -217,6 +221,9 @@
 
             // ไม่เพิ่ม History ใหม่
             pushHistory: false,
+
+            pageNavigation: true,
+            operation: 'history',
 
             // ใช้ GET เพื่อโหลด HTML จาก Server
             method: 'GET'

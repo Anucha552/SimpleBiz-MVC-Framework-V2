@@ -211,6 +211,19 @@ class View
     }
 
     /**
+     * สร้าง metadata สำหรับส่งข้อมูลหน้าปัจจุบันไปยัง SPA
+     *
+     * @param array $data ข้อมูลที่แอปต้องการรับหลังเปลี่ยนหน้า
+     * @return string HTML marker ที่ปลอดภัยสำหรับ attribute
+     * @throws \JsonException เมื่อแปลงข้อมูลเป็น JSON ไม่ได้
+     */
+    public function spaPage(array $data): string
+    {
+        $json = json_encode((object) $data, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        return '<span data-spa-meta="' . $this->e($json) . '" hidden></span>';
+    }
+
+    /**
      * แสดงผลไฟล์ Partial View โดยส่งข้อมูลเพิ่มเติมไปยังไฟล์นั้น
      *
      * @param string $view ชื่อ Partial View ที่ต้องการแสดงผล

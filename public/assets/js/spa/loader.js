@@ -74,6 +74,75 @@
     }
 
     /**
+     * อ่าน metadata จาก response ของการเปลี่ยนหน้าหลักเท่านั้น
+     * ข้อมูลไม่ถูกนำไปใช้โดย framework แต่ส่งต่อให้แอปผ่าน event
+     */
+    function readPageMeta(source) {
+        const markers = source.querySelectorAll('[data-spa-meta]');
+        if (markers.length === 0) {
+            return null;
+        }
+        if (markers.length !== 1) {
+            throw new Error('Expected exactly one SPA page metadata marker');
+        }
+
+        const meta = JSON.parse(markers[0].getAttribute('data-spa-meta'));
+        if (meta === null || typeof meta !== 'object' || Array.isArray(meta)) {
+            throw new Error('SPA page metadata must be a JSON object');
+        }
+        return meta;
+    }
+
+    /**
+     * อัปเดตเฉพาะ element ที่เลือกใช้ binding และ key ที่มีใน metadata
+     * ข้อความใช้ textContent เพื่อไม่ตีความข้อมูลจาก server เป็น HTML
+     */
+    function bindPageMeta(meta) {
+        function scalar(key) {
+            if (!Object.prototype.hasOwnProperty.call(meta, key)) {
+                return undefined;
+            }
+            const value = meta[key];
+            if (value !== null && typeof value !== 'string'
+                && typeof value !== 'number' && typeof value !== 'boolean') {
+                console.warn('SPA binding requires a scalar value for key:', key);
+                return undefined;
+            }
+            return value === null ? '' : String(value);
+        }
+
+        document.querySelectorAll('[data-spa-text]').forEach(function (element) {
+            const value = scalar(element.getAttribute('data-spa-text'));
+            if (value !== undefined) {
+                element.textContent = value;
+            }
+        });
+
+        document.querySelectorAll('[data-spa-key][data-spa-equals]').forEach(function (element) {
+            const value = scalar(element.getAttribute('data-spa-key'));
+            if (value === undefined) {
+                return;
+            }
+            const active = value === element.getAttribute('data-spa-equals');
+            if (element.hasAttribute('data-spa-class')) {
+                const className = element.getAttribute('data-spa-class').trim();
+                if (!className || /\s/.test(className)) {
+                    console.warn('SPA binding requires one non-empty class name:', className);
+                } else {
+                    element.classList.toggle(className, active);
+                }
+            }
+            if (element.hasAttribute('data-spa-aria-current')) {
+                if (active) {
+                    element.setAttribute('aria-current', 'page');
+                } else {
+                    element.removeAttribute('aria-current');
+                }
+            }
+        });
+    }
+
+    /**
      * นำ HTML จาก Source ไปแสดงผลใน Target
      *
      * ก่อนนำ HTML ไป Render จะทำการ Clone Element
@@ -483,6 +552,7 @@
 
         // HTTP Method เช่น GET, POST, PUT, DELETE
         const method = options.method || 'GET';
+        const operation = options.operation || (options.pageNavigation === true ? 'navigation' : null);
 
         // ข้อมูลที่จะส่งไปยัง Server
         const body = options.body || null;
@@ -585,6 +655,13 @@
                 throw new Error('No source content found for SPA render');
             }
 
+            // Partial load และการส่งฟอร์มไม่ควรเปลี่ยนสถานะหน้าหลัก
+            const pageMeta = options.pageNavigation === true
+                && targetSelector === root.constants.defaultTargetSelector
+                && (swapMode === 'innerHTML' || swapMode === 'outerHTML')
+                ? readPageMeta(source)
+                : null;
+
             // นำ HTML จาก Server ไปแสดงผลใน DOM
             // ภายในจะ Clone และกรอง HTML ก่อน Render
             applySwap(targetSelector, swapMode, source);
@@ -639,20 +716,33 @@
             // เพื่อให้ได้ Element ตัวใหม่ในกรณีที่ใช้ outerHTML
             const renderedTarget = document.querySelector(targetSelector);
 
+            if (pageMeta !== null) {
+                bindPageMeta(pageMeta);
+                root.emit('spa:after-bind', {
+                    url: finalUrl,
+                    targetSelector: targetSelector,
+                    operation: operation,
+                    pageMeta: pageMeta
+                });
+            }
+
             // แจ้ง Event เมื่อ Render HTML สำเร็จ
             // ส่ง Target Element ไปด้วยเพื่อให้โมดูลอื่นนำไปใช้งานได้
             root.emit('spa:after-render', {
                 url: finalUrl,
                 targetSelector: targetSelector,
                 trigger: trigger,
-                target: renderedTarget
+                target: renderedTarget,
+                pageMeta: pageMeta,
+                operation: operation
             });
 
             // แจ้ง Event เมื่อการเปลี่ยนหน้าสำเร็จ
             root.emit('spa:after-navigate', {
                 url: finalUrl,
                 targetSelector: targetSelector,
-                trigger: trigger
+                trigger: trigger,
+                operation: operation
             });
 
         } catch (error) {

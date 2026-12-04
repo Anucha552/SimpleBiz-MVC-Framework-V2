@@ -12,6 +12,7 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
 function harness(fetchImpl) {
     const listeners = {};
     const events = [];
+    const bindings = { text: [], class: [] };
     const fields = [{ name: '_csrf_token', value: 'old' }, { name: 'csrf_token', value: 'old' }];
     const meta = {
         content: 'old',
@@ -34,7 +35,11 @@ function harness(fetchImpl) {
         title: '',
         head: { appendChild() {} },
         querySelector(selector) { return selector.startsWith('meta[') ? meta : target; },
-        querySelectorAll() { return fields; },
+        querySelectorAll(selector) {
+            if (selector === '[data-spa-text]') return bindings.text;
+            if (selector === '[data-spa-key][data-spa-equals]') return bindings.class;
+            return fields;
+        },
         addEventListener(name, callback) { listeners[name] = callback; },
         dispatchEvent(event) { events.push(event); }
     };
@@ -60,12 +65,12 @@ function harness(fetchImpl) {
         scrollTo() {}
     };
     const context = vm.createContext({
-        window, document, URL, URLSearchParams, AbortController,
+        window, document, console, URL, URLSearchParams, AbortController,
         FormData: FormDataMock, HTMLFormElement: Form, Element: class {},
         CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } },
         fetch: fetchImpl
     });
-    for (const script of ['core.js', 'loader.js', 'router.js', 'forms.js']) {
+    for (const script of ['core.js', 'loader.js', 'router.js', 'forms.js', 'api.js']) {
         vm.runInContext(fs.readFileSync(path.join(scripts, script), 'utf8'), context);
     }
     const root = window.SimpleBizSpa;
@@ -81,13 +86,142 @@ function harness(fetchImpl) {
         title: 'Destination',
         querySelector(selector) {
             if (selector !== '#app-content') return null;
-            return { cloneNode: () => ({ tagName: 'DIV', innerHTML: 'new content' }) };
+            return {
+                querySelectorAll: () => [],
+                cloneNode: () => ({ tagName: 'DIV', innerHTML: 'new content' })
+            };
         }
     });
     root.initRouter();
     root.initFormHandler();
-    return { root, Form, FormDataMock, fields, meta, target, location, history, listeners, events };
+    return { root, Form, FormDataMock, fields, meta, target, location, history, listeners, events, window, bindings };
 }
+
+function setPageMeta(h, values) {
+    const markers = values.map(value => ({ getAttribute: () => value }));
+    h.root.parseHtml = () => ({
+        title: 'Destination',
+        querySelector(selector) {
+            if (selector !== '#app-content') return null;
+            return {
+                querySelectorAll: () => markers,
+                cloneNode: () => ({ tagName: 'DIV', innerHTML: 'new content' })
+            };
+        }
+    });
+}
+
+test('page metadata follows successful navigation and back/forward, not partial loads', async () => {
+    let url = 'https://example.test/my-drive/12';
+    const h = harness(async () => response(200, {}, url));
+    setPageMeta(h, ['{"page":"my-drive"}']);
+    const anchor = { getAttribute: () => '/my-drive/12', hasAttribute: () => false };
+    h.listeners.click({ target: { closest: () => anchor }, preventDefault() {}, stopPropagation() {} });
+    await tick();
+    assert.equal(h.events.find(event => event.type === 'spa:after-render').detail.pageMeta.page, 'my-drive');
+    assert.equal(h.events.find(event => event.type === 'spa:after-render').detail.operation, 'navigation');
+
+    h.events.length = 0;
+    setPageMeta(h, ['{"page":"dashboard"}']);
+    url = 'https://example.test/dashboard';
+    h.location.href = url;
+    h.listeners.popstate();
+    await tick();
+    assert.equal(h.events.find(event => event.type === 'spa:after-render').detail.pageMeta.page, 'dashboard');
+    assert.equal(h.events.find(event => event.type === 'spa:after-render').detail.operation, 'history');
+
+    h.events.length = 0;
+    const partial = { getAttribute: () => '/fragment', hasAttribute: name => name === 'data-spa-load' };
+    h.listeners.click({ target: { closest: () => partial }, preventDefault() {}, stopPropagation() {} });
+    await tick();
+    assert.equal(h.events.find(event => event.type === 'spa:after-render').detail.pageMeta, null);
+    assert.equal(h.events.find(event => event.type === 'spa:after-render').detail.operation, 'partial');
+});
+
+test('public navigation API sends metadata but load API does not', async () => {
+    const h = harness(async () => response(200));
+    setPageMeta(h, ['{"page":"my-drive"}']);
+    await h.window.SimpleBiz.router.navigate('/my-drive');
+    assert.equal(h.events.find(event => event.type === 'spa:after-render').detail.pageMeta.page, 'my-drive');
+    h.events.length = 0;
+    await h.window.SimpleBiz.router.load('/fragment');
+    assert.equal(h.events.find(event => event.type === 'spa:after-render').detail.pageMeta, null);
+});
+
+test('missing metadata is compatible and invalid metadata cannot swap navigation content', async () => {
+    const h = harness(async () => response(200));
+    await h.root.performRequest({ url: '/old', pageNavigation: true });
+    assert.equal(h.events.find(event => event.type === 'spa:after-render').detail.pageMeta, null);
+
+    for (const values of [['{'], ['[]'], ['null'], ['{}', '{}']]) {
+        h.target.innerHTML = 'original';
+        h.events.length = 0;
+        setPageMeta(h, values);
+        await assert.rejects(h.root.performRequest({ url: '/bad', pageNavigation: true }));
+        assert.equal(h.target.innerHTML, 'original');
+        assert.equal(h.events.filter(event => event.type === 'spa:error').length, 1);
+        assert.equal(h.events.some(event => event.type === 'spa:after-render'), false);
+    }
+
+    h.events.length = 0;
+    await h.root.performRequest({ url: '/partial', method: 'POST' });
+    assert.equal(h.target.innerHTML, 'new content');
+    assert.equal(h.events.find(event => event.type === 'spa:after-render').detail.pageMeta, null);
+    assert.equal(h.events.find(event => event.type === 'spa:after-render').detail.operation, null);
+});
+
+test('bindings update text and caller-selected classes on successful navigation', async () => {
+    const h = harness(async () => response(200));
+    function link(page, initial) {
+        const attrs = { 'data-spa-key': 'page', 'data-spa-equals': page,
+            'data-spa-class': 'custom-active', 'data-spa-aria-current': '' };
+        return {
+            classList: { value: initial, toggle(name, value) {
+                assert.equal(name, 'custom-active');
+                this.value = value;
+            } },
+            attrs,
+            getAttribute(name) { return attrs[name] ?? null; },
+            hasAttribute(name) { return Object.hasOwn(attrs, name); },
+            setAttribute(name, value) { attrs[name] = value; },
+            removeAttribute(name) { delete attrs[name]; }
+        };
+    }
+    const links = [link('dashboard', true), link('dashboard', true),
+        link('my-drive', false), link('my-drive', false)];
+    h.bindings.class = links;
+    const heading = { textContent: 'old', getAttribute: () => 'heading' };
+    const absent = { textContent: 'keep', getAttribute: () => 'missing' };
+    h.bindings.text = [heading, absent];
+    setPageMeta(h, ['{"page":"my-drive","heading":"<img src=x>"}']);
+
+    await h.window.SimpleBiz.router.load('/partial');
+    assert.deepEqual(links.map(item => item.classList.value), [true, true, false, false]);
+    assert.equal(heading.textContent, 'old');
+    h.events.length = 0;
+    await h.window.SimpleBiz.router.navigate('/my-drive');
+    assert.deepEqual(links.map(item => item.classList.value), [false, false, true, true]);
+    assert.deepEqual(links.map(item => item.attrs['aria-current']), [undefined, undefined, 'page', 'page']);
+    assert.equal(heading.textContent, '<img src=x>');
+    assert.equal(absent.textContent, 'keep');
+    assert.ok(h.events.findIndex(event => event.type === 'spa:after-bind')
+        < h.events.findIndex(event => event.type === 'spa:after-render'));
+    assert.equal(h.events.find(event => event.type === 'spa:after-bind').detail.operation, 'navigation');
+});
+
+test('binding supports scalar values and reports invalid values without breaking navigation', async () => {
+    const h = harness(async () => response(200));
+    const number = { textContent: '', getAttribute: () => 'count' };
+    const empty = { textContent: 'old', getAttribute: () => 'empty' };
+    const invalid = { textContent: 'keep', getAttribute: () => 'nested' };
+    h.bindings.text = [number, empty, invalid];
+    setPageMeta(h, ['{"count":25,"empty":null,"nested":{}}']);
+    await h.window.SimpleBiz.router.navigate('/new');
+    assert.equal(number.textContent, '25');
+    assert.equal(empty.textContent, '');
+    assert.equal(invalid.textContent, 'keep');
+    assert.equal(h.target.innerHTML, 'new content');
+});
 
 function response(status, headers = {}, url = 'https://example.test/save', redirected = false) {
     const values = Object.fromEntries(Object.entries(headers).map(([key, value]) => [key.toLowerCase(), value]));

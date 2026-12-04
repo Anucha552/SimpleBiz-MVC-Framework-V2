@@ -134,6 +134,9 @@
                 // แทนที่ URL ใน Browser History หากกำหนด replace = true
                 replaceHistory: replaceHistory,
 
+                pageNavigation: true,
+                operation: 'navigation',
+
                 // ใช้ HTTP GET สำหรับโหลดหน้าเว็บ
                 method: 'GET'
             });
@@ -201,6 +204,8 @@
 
                 // ไม่แทนที่ URL ใน Browser History
                 replaceHistory: false,
+
+                operation: 'partial',
 
                 // ใช้ HTTP GET สำหรับโหลดข้อมูล
                 method: 'GET'

@@ -90,6 +90,45 @@ PHP);
         $this->assertStringContainsString('LAYOUT-END', $html);
     }
 
+    public function testSpaPageEncodesAndEscapesMetadata(): void
+    {
+        $view = new View('_test/hello');
+        $value = 'ไทย "quoted" <tag> &';
+        $html = $view->spaPage(['page' => $value]);
+
+        self::assertStringNotContainsString('<tag>', $html);
+        $document = new \DOMDocument();
+        $document->loadHTML('<?xml encoding="UTF-8">' . $html);
+        $markers = (new \DOMXPath($document))->query('//*[@data-spa-meta]');
+        self::assertNotFalse($markers);
+        $marker = $markers->item(0);
+        self::assertInstanceOf(\DOMElement::class, $marker);
+        self::assertSame(['page' => $value], json_decode($marker->getAttribute('data-spa-meta'), true, 512, JSON_THROW_ON_ERROR));
+        self::assertSame('{}', html_entity_decode(substr($view->spaPage([]), strlen('<span data-spa-meta="'), -strlen('" hidden></span>')), ENT_QUOTES, 'UTF-8'));
+    }
+
+    public function testSpaPageThrowsOnInvalidJsonInput(): void
+    {
+        $this->expectException(\JsonException::class);
+        (new View('_test/hello'))->spaPage(['page' => "\xB1"]);
+    }
+
+    public function testViewRendersSpaPageMetadata(): void
+    {
+        $this->writeView('_test/spa_page.php', <<<'PHP'
+<?= $this->spaPage(['page' => 'example']) ?>
+PHP);
+        $html = (new View('_test/spa_page'))->render();
+        $document = new \DOMDocument();
+        $document->loadHTML('<?xml encoding="UTF-8">' . $html);
+        $markers = (new \DOMXPath($document))->query('//*[@data-spa-meta]');
+        self::assertNotFalse($markers);
+        self::assertSame(1, $markers->length);
+        $marker = $markers->item(0);
+        self::assertInstanceOf(\DOMElement::class, $marker);
+        self::assertSame(['page' => 'example'], json_decode($marker->getAttribute('data-spa-meta'), true, 512, JSON_THROW_ON_ERROR));
+    }
+
     public function testDottedViewNamesResolveToNestedFiles(): void
     {
         $this->writeView('_test/nested/dotted.php', <<<'PHP'
