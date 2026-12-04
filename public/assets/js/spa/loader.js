@@ -277,7 +277,8 @@
      * @returns {void}
      */
     function syncCsrfTokenFromResponse(response) {
-        if (!response || !response.headers) {
+        if (!response || !response.headers
+            || new URL(response.url || window.location.href, window.location.href).origin !== window.location.origin) {
             return;
         }
 
@@ -288,6 +289,40 @@
         if (headerToken && typeof root.setCsrfToken === 'function') {
             root.setCsrfToken(headerToken);
         }
+    }
+
+    /**
+     * สร้างข้อความแจ้งผู้ใช้ตาม HTTP status หรือกรณี request หมดเวลา
+     * หากคำขอที่เปลี่ยนข้อมูลล้มเหลวโดยไม่ทราบผล จะแนะนำให้ตรวจสอบก่อนส่งอีกครั้ง
+     * โดยไม่แสดงรายละเอียดภายในของ error
+     *
+     * @param {Error|null} error - ข้อผิดพลาดที่อาจมี status, timedOut หรือ csrfRejected
+     * @param {string} method - HTTP method ของคำขอ
+     * @returns {string} ข้อความสำหรับแจ้งผู้ใช้
+     */
+    function errorMessage(error, method) {
+        const messages = {
+            400: 'คำขอไม่ถูกต้อง กรุณาตรวจสอบข้อมูล',
+            401: 'กรุณาเข้าสู่ระบบอีกครั้ง',
+            403: 'คุณไม่มีสิทธิ์ดำเนินการนี้',
+            404: 'ไม่พบหน้าหรือข้อมูลที่ต้องการ',
+            405: 'ไม่รองรับคำขอนี้',
+            419: 'เซสชันหรือ CSRF token หมดอายุ กรุณาลองใหม่',
+            422: 'ข้อมูลไม่ถูกต้อง กรุณาตรวจสอบข้อมูล',
+            429: 'ส่งคำขอบ่อยเกินไป กรุณารอสักครู่',
+            500: 'เกิดข้อผิดพลาดในระบบ กรุณาลองใหม่อีกครั้ง',
+            502: 'ไม่สามารถติดต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง',
+            503: 'ระบบไม่พร้อมใช้งานชั่วคราว กรุณาลองใหม่ภายหลัง',
+            504: 'เซิร์ฟเวอร์ตอบกลับล่าช้า กรุณาลองใหม่อีกครั้ง'
+        };
+        let message = error && error.timedOut
+            ? 'คำขอใช้เวลานานเกินไป กรุณาตรวจสอบการเชื่อมต่อ'
+            : (error && messages[error.status]) || 'ไม่สามารถดำเนินการได้ กรุณาตรวจสอบการเชื่อมต่อหรือลองใหม่';
+        if (!['GET', 'HEAD'].includes(String(method).toUpperCase())
+            && !(error && error.csrfRejected)) {
+            message += ' ผลการส่งข้อมูลอาจไม่แน่นอน กรุณาตรวจสอบก่อนส่งอีกครั้ง';
+        }
+        return message;
     }
 
     /**
@@ -323,7 +358,9 @@
 
         // กำหนด Timeout สำหรับ Request
         // หากเกินเวลาที่กำหนดจะยกเลิก Request อัตโนมัติ
+        let timedOut = false;
         const timeoutId = window.setTimeout(function () {
+            timedOut = true;
             controller.abort();
         }, root.constants.requestTimeoutMs);
 
@@ -349,6 +386,12 @@
             if (!response.ok) {
                 const error = new Error('HTTP ' + response.status);
                 error.status = response.status;
+                error.csrfRejected = response.status === 419
+                    && !response.redirected
+                    && new URL(url, window.location.href).origin === window.location.origin
+                    && new URL(response.url || url, window.location.href).origin === window.location.origin
+                    && response.headers.get('X-SimpleBiz-CSRF-Rejected') === '1';
+                error.csrfToken = response.headers.get('X-CSRF-TOKEN') || '';
                 throw error;
             }
 
@@ -361,6 +404,13 @@
                 responseText: responseText
             };
 
+        } catch (error) {
+            if (timedOut && error && error.name === 'AbortError') {
+                const timeoutError = new Error('SPA request timed out');
+                timeoutError.timedOut = true;
+                throw timeoutError;
+            }
+            throw error;
         } finally {
 
             // ยกเลิก Timeout เมื่อ Request สิ้นสุด
@@ -487,19 +537,25 @@
             } catch (error) {
                 const upperMethod = String(method || 'GET').toUpperCase();
                 const canRetry = error
-                    && error.status === 419
+                    && error.csrfRejected
                     && upperMethod !== 'GET'
-                    && upperMethod !== 'HEAD';
+                    && upperMethod !== 'HEAD'
+                    && body instanceof FormData
+                    && latestRequestIdByTarget.get(targetSelector) === requestId
+                    && error.csrfToken
+                    && error.csrfToken !== headers['X-CSRF-TOKEN'];
 
                 if (!canRetry) {
                     throw error;
                 }
 
                 const retryHeaders = Object.assign({}, headers);
-                const latestToken = root.getCsrfToken();
-                if (!latestToken) {
-                    throw error;
-                }
+                const latestToken = error.csrfToken;
+                ['_csrf_token', 'csrf_token'].forEach(function (name) {
+                    if (body.has(name)) {
+                        body.set(name, latestToken);
+                    }
+                });
                 retryHeaders['X-CSRF-TOKEN'] = latestToken;
 
                 fetched = await fetchHtml(url, {
@@ -532,6 +588,7 @@
             // นำ HTML จาก Server ไปแสดงผลใน DOM
             // ภายในจะ Clone และกรอง HTML ก่อน Render
             applySwap(targetSelector, swapMode, source);
+            syncCsrfTokenFromResponse(fetched.response);
 
             // ค้นหา Title ของหน้าเว็บ
             const resolvedTitle = resolveTitle(
@@ -610,6 +667,15 @@
                     trigger: trigger
                 });
 
+                if (!['GET', 'HEAD'].includes(String(method).toUpperCase())) {
+                    root.emit('spa:error', {
+                        url: url,
+                        targetSelector: targetSelector,
+                        trigger: trigger,
+                        message: errorMessage(error, method)
+                    });
+                }
+
                 // เพิ่ม Property เพื่อระบุว่าเป็นการยกเลิก Request
                 error.cancelled = true;
 
@@ -622,10 +688,13 @@
                 url: url,
                 targetSelector: targetSelector,
                 trigger: trigger,
-                message: error && error.message
-                    ? error.message
-                    : 'SPA request failed'
+                status: error && error.status,
+                message: errorMessage(error, method)
             });
+
+            if (error && typeof error === 'object' && Object.isExtensible(error)) {
+                error.spaNotified = true;
+            }
 
             // ส่ง Error กลับไปยังผู้เรียกใช้งาน
             throw error;

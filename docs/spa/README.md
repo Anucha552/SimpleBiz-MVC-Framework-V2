@@ -126,14 +126,22 @@ SimpleBiz.router.on('after-render', (event) => {
 ## พฤติกรรม fallback
 
 - ลิงก์หรือฟอร์มที่ไม่ผ่านเงื่อนไข SPA จะทำงานแบบ MPA
-- เมื่อเกิดข้อผิดพลาด request (ยกเว้น cancel ที่คาดหมาย) ระบบจะ fallback ไป navigation ปกติ
+- หากโหลดลิงก์หรือส่งฟอร์มไม่สำเร็จ ระบบคงหน้าเดิมและแจ้งข้อผิดพลาด โดยไม่ส่งฟอร์มซ้ำอัตโนมัติ
+- เมื่อผลการส่งฟอร์มไม่แน่นอน ให้ตรวจสอบผลก่อนส่งอีกครั้ง
+- หาก Back/Forward โหลดไม่สำเร็จ ระบบจะโหลด URL ปัจจุบันแบบ MPA เพื่อให้เนื้อหาตรงกับ URL
 
 ## ความปลอดภัย
 
 - SPA ไม่ข้าม middleware ฝั่ง PHP
-- ยังใช้ CSRF token เดิมจาก `meta[name="csrf-token"]`
+- ซิงก์ CSRF token จาก response header ไปยัง meta และ hidden fields ของฟอร์ม
+- SPA retry ฟอร์มได้ครั้งเดียวเมื่อได้รับ 419 ที่ CSRF middleware ยืนยันว่าปฏิเสธก่อนเข้า controller พร้อม token ใหม่; 419 อื่นจะไม่ถูกส่งซ้ำ
+- วาง CSRF middleware ก่อน middleware ที่เปลี่ยนข้อมูลธุรกิจ เพราะ middleware ที่ทำงานก่อนหน้าอาจมี side effects แม้ controller ยังไม่เริ่มทำงาน
+- อย่าใช้ CSRF middleware ภายใน controller เพื่อออก 419 ที่มี marker นี้ เพราะ retry อาศัยการปฏิเสธก่อน controller
+- ฟอร์ม MPA ที่ไม่ผ่าน CSRF ยังคง redirect พร้อม flash message ตามเดิม
 - ใช้ same-origin guard สำหรับ SPA links
 - SPA loader จะตัด `<script>`, `on*` attributes, `srcdoc` และ `javascript:` URL ออกจาก partial response ก่อน inject
+
+ทดสอบพฤติกรรม error ของ SPA ด้วย `node --test tests/js/spa-error.test.js`
 
 ## ตัวอย่างใช้งาน
 

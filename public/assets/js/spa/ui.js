@@ -185,7 +185,7 @@
             '<div class="d-flex">',
 
             // ส่วนแสดงข้อความแจ้งเตือน
-            '<div class="toast-body">' + message + '</div>',
+            '<div class="toast-body"></div>',
 
             // ปุ่มสำหรับปิด Toast
             '<button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>',
@@ -228,6 +228,18 @@
 
         // อ้างอิง Element ของ Toast ที่เพิ่งสร้างขึ้น
         const toastElement = container.lastElementChild;
+        toastElement.querySelector('.toast-body').textContent = message;
+
+        if (typeof bootstrap === 'undefined' || !bootstrap.Toast) {
+            toastElement.classList.add('show');
+            toastElement.querySelector('button').addEventListener('click', function () {
+                toastElement.remove();
+            });
+            window.setTimeout(function () {
+                toastElement.remove();
+            }, 10000);
+            return;
+        }
 
         // สร้าง Bootstrap Toast Instance
         const toast = new bootstrap.Toast(toastElement);

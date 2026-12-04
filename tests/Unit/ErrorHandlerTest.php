@@ -32,6 +32,7 @@ final class ErrorHandlerTest extends TestCase
         $response = ErrorHandler::response(500, 'private details');
 
         self::assertSame(500, $response->getStatusCode());
+        self::assertStringContainsString('HTTP 500', $response->getBody());
         self::assertStringNotContainsString('private details', $response->getBody());
     }
 

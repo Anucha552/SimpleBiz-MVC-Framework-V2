@@ -104,6 +104,12 @@ class CsrfMiddleware extends Middleware
             'method' => $method,
         ]);
 
+        if (trim((string) ($_SERVER['HTTP_X_SIMPLEBIZ_SPA'] ?? '')) === '1') {
+            return Response::apiError($message, [], 419)
+                ->withHeader('X-SimpleBiz-CSRF-Rejected', '1')
+                ->withHeader('X-CSRF-TOKEN', self::getToken());
+        }
+
         if ($this->jsonResponse) {
             return Response::apiError($message, [], 419);
         }

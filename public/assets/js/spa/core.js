@@ -123,7 +123,7 @@
     };
 
     /**
-     * อัปเดต CSRF Token ใน meta tag ปัจจุบัน (หรือสร้างใหม่ถ้ายังไม่มี)
+     * อัปเดต CSRF Token ใน meta tag และ hidden fields ของฟอร์ม
      *
      * @param {string} token ค่า token ใหม่
      */
@@ -142,6 +142,9 @@
         }
 
         el.setAttribute('content', normalized);
+        document.querySelectorAll('form input[type="hidden"][name="_csrf_token"], form input[type="hidden"][name="csrf_token"]').forEach(function (input) {
+            input.value = normalized;
+        });
     };
 
 

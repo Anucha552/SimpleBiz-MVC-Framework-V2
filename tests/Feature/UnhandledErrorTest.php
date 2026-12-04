@@ -285,10 +285,12 @@ PHP;
         self::assertStringContainsString('STATUS:500', $errors);
     }
 
-    public function testProductionControllerFailureHasEmptyWebResponse(): void
+    public function testProductionControllerFailureHasGenericWebResponse(): void
     {
         [$output, $errors] = $this->runScenario('production');
-        self::assertSame('', $output);
+        self::assertStringContainsString('HTTP 500', $output);
+        self::assertStringNotContainsString('controller failure', $output);
+        self::assertStringNotContainsString('partial output', $output);
         self::assertStringContainsString('controller failure', $errors);
         self::assertStringContainsString('STATUS:500', $errors);
         self::assertStringContainsString('X-Test-Header: preserved', $errors);
@@ -309,7 +311,8 @@ PHP;
     public function testFailureBeforeConfigurationUsesSafeFallback(): void
     {
         [$output, $errors] = $this->runScenario('bootstrap');
-        self::assertSame('', $output);
+        self::assertStringContainsString('HTTP 500', $output);
+        self::assertStringNotContainsString('bootstrap failure', $output);
         self::assertStringContainsString('bootstrap failure', $errors);
         self::assertStringContainsString('STATUS:500', $errors);
     }
@@ -321,7 +324,7 @@ PHP;
         }
 
         [$output, $errors] = $this->runScenario('index_bootstrap');
-        self::assertSame('', $output);
+        self::assertStringContainsString('HTTP 500', $output);
         self::assertStringContainsString('application.exception', $errors);
         self::assertStringContainsString('STATUS:500', $errors);
     }
@@ -329,7 +332,8 @@ PHP;
     public function testLoggerFailureFallsBackToPhpLog(): void
     {
         [$output, $errors] = $this->runScenario('logger_failure');
-        self::assertSame('', $output);
+        self::assertStringContainsString('HTTP 500', $output);
+        self::assertStringNotContainsString('controller failure', $output);
         self::assertStringContainsString('Application logger failed: logger unavailable', $errors);
         self::assertStringContainsString('application.exception', $errors);
         self::assertStringContainsString('controller failure', $errors);
@@ -352,7 +356,7 @@ PHP;
     public function testFatalErrorUsesShutdownHandler(): void
     {
         [$output, $errors] = $this->runScenario('fatal');
-        self::assertSame('', $output);
+        self::assertStringContainsString('HTTP 500', $output);
         self::assertStringContainsString('application.fatal', $errors);
         self::assertStringContainsString('STATUS:500', $errors);
     }
@@ -369,7 +373,8 @@ PHP;
     public function testUserErrorStopsProductionRequest(): void
     {
         [$output, $errors] = $this->runScenario('user_error');
-        self::assertSame('', $output);
+        self::assertStringContainsString('HTTP 500', $output);
+        self::assertStringNotContainsString('fatal user error', $output);
         self::assertStringContainsString('fatal user error', $errors);
         self::assertStringContainsString('STATUS:500', $errors);
     }
@@ -377,7 +382,8 @@ PHP;
     public function testMiddlewareFailureUsesGlobalHandler(): void
     {
         [$output, $errors] = $this->runScenario('middleware');
-        self::assertSame('', $output);
+        self::assertStringContainsString('HTTP 500', $output);
+        self::assertStringNotContainsString('middleware failure', $output);
         self::assertStringContainsString('middleware failure', $errors);
         self::assertStringContainsString('STATUS:500', $errors);
         self::assertStringContainsString('X-Test-Header: preserved', $errors);
@@ -396,7 +402,8 @@ PHP;
         self::assertSame('private database details', json_decode($output, true)['message']);
 
         [$output, $errors] = $this->runScenario('explicit_web_500');
-        self::assertSame('', $output);
+        self::assertStringContainsString('HTTP 500', $output);
+        self::assertStringNotContainsString('private database details', $output);
         self::assertStringContainsString('application.error_response', $errors);
         self::assertStringContainsString('private database details', $errors);
     }
@@ -442,7 +449,9 @@ PHP;
     {
         foreach (['missing_env_web', 'missing_autoload_web'] as $scenario) {
             [$output, $errors] = $this->runScenario($scenario);
-            self::assertSame('', $output);
+            self::assertStringContainsString('เกิดข้อผิดพลาดในระบบ', $output);
+            self::assertStringNotContainsString('Composer dependencies', $output);
+            self::assertStringNotContainsString('.env', $output);
             self::assertStringContainsString('Application bootstrap failed:', $errors);
             self::assertStringContainsString('STATUS:500', $errors);
         }

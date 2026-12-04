@@ -161,7 +161,7 @@ class ErrorHandler
 
     /**
      * ส่ง HTTP 500 สำหรับ exception หรือ fatal error ที่ไม่ได้จัดการ
-     * เว็บใน production ส่ง body ว่าง ส่วน API ส่ง JSON และ development debug แสดงรายละเอียด
+     * เว็บแสดงหน้า error ทั่วไป ส่วน API ส่ง JSON และ development debug แสดงรายละเอียด
      * หากสร้าง response ไม่สำเร็จ จะบันทึกปัญหาและใช้ response สำรอง
      *
      * @param string $type ชนิดของข้อผิดพลาด
@@ -176,9 +176,7 @@ class ErrorHandler
 
         try {
             $isApiRequest = Request::isApiUri($_SERVER['REQUEST_URI'] ?? '');
-            if (self::$production && !$isApiRequest) {
-                $response = Response::html('', 500);
-            } elseif (self::$debug && !$isApiRequest) {
+            if (self::$debug && !$isApiRequest) {
                 ob_start();
                 require __DIR__ . '/../Views/errors/500-development.php';
                 $response = Response::html((string) ob_get_clean(), 500);
@@ -203,10 +201,14 @@ class ErrorHandler
                 http_response_code(500);
                 if (Request::isApiUri($_SERVER['REQUEST_URI'] ?? '')) {
                     header('Content-Type: application/json; charset=UTF-8');
+                } else {
+                    header('Content-Type: text/html; charset=UTF-8');
                 }
             }
             if (Request::isApiUri($_SERVER['REQUEST_URI'] ?? '')) {
                 echo '{"success":false,"data":null,"message":"Internal Server Error","errors":[]}';
+            } else {
+                echo '<!doctype html><html lang="th"><meta charset="UTF-8"><title>500</title><h1>เกิดข้อผิดพลาดในระบบ</h1><p>กรุณาลองใหม่อีกครั้ง</p></html>';
             }
         }
     }
@@ -233,7 +235,7 @@ class ErrorHandler
      * สร้างการตอบกลับข้อผิดพลาด
      * จุดประสงค์: สร้างการตอบกลับข้อผิดพลาดในรูปแบบ HTML หรือ JSON ขึ้นอยู่กับประเภทคำขอ
      * response() ควรใช้กับอะไร: เมื่อคุณต้องการสร้างการตอบกลับข้อผิดพลาดในตัวควบคุม
-     * เมื่อรหัสเป็น 500 จะบันทึกข้อความ; production ส่ง body ว่างสำหรับเว็บและข้อความทั่วไปสำหรับ API
+     * เมื่อรหัสเป็น 500 จะบันทึกข้อความ; production แสดงข้อความทั่วไปโดยไม่เผยรายละเอียด
      * ตัวอย่างการใช้งาน:
      * ```php
      * return ErrorHandler::response(404, 'ไม่พบหน้า');
@@ -257,10 +259,6 @@ class ErrorHandler
 
         if ($isApiRequest) {
             return self::buildJsonError($code, $message);
-        }
-
-        if ($code === 500 && self::$production) {
-            return Response::html('', 500);
         }
 
         return self::buildHtmlError($code, $message);

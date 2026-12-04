@@ -10,7 +10,7 @@
  * - รองรับการกำหนด Target และ Swap Mode ผ่าน HTML Attributes
  * - รองรับการเปลี่ยน URL ผ่าน Browser History API
  * - รองรับปุ่ม Back และ Forward ของ Browser
- * - เปลี่ยนกลับไปใช้ MPA เมื่อ SPA ทำงานผิดพลาด
+ * - ใช้ MPA เมื่อ Back/Forward ไม่สามารถโหลดผ่าน SPA ได้
  *
  * ทำงานร่วมกับ:
  * - SimpleBiz SPA Loader
@@ -158,15 +158,12 @@
 
         // เรียกใช้งาน SPA Router เพื่อโหลดหน้าเว็บ
         handleSpaLink(anchor).catch(function (error) {
-
-            // หาก Request ถูกยกเลิกโดยตั้งใจ ไม่ต้องดำเนินการเพิ่มเติม
-            if (error && error.cancelled) {
-                return;
+            if (!error || (!error.cancelled && !error.spaNotified)) {
+                root.emit('spa:error', {
+                    trigger: anchor,
+                    message: 'ไม่สามารถโหลดหน้าได้ กรุณาลองใหม่อีกครั้ง'
+                });
             }
-
-            // หาก SPA ทำงานผิดพลาด ให้กลับไปโหลดหน้าแบบ MPA
-            // โดยใช้ URL ของ Link ที่ผู้ใช้คลิก
-            fallbackToMpa(anchor.href);
         });
     }
 

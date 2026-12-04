@@ -96,6 +96,11 @@
         // Collect Form Data
         // --------------------------------------------------
 
+        const currentToken = root.getCsrfToken();
+        if (currentToken && method !== 'GET') {
+            root.setCsrfToken(currentToken);
+        }
+
         // รวบรวมข้อมูลทั้งหมดจาก Form
         // รองรับ Input, Select, Textarea และไฟล์ที่แนบมา
         const formData = new FormData(form);
@@ -344,19 +349,12 @@
             // --------------------------------------------------
 
             .catch(function (error) {
-
-                // หาก Request ถูกยกเลิกโดยระบบ SPA
-                // จะไม่ดำเนินการ Fallback ไปยัง Form Submit ปกติ
-                if (error && error.cancelled) {
-                    return;
+                if (!error || (!error.cancelled && !error.spaNotified)) {
+                    root.emit('spa:error', {
+                        trigger: form,
+                        message: 'ไม่สามารถส่งฟอร์มได้ กรุณาตรวจสอบผลก่อนส่งอีกครั้ง'
+                    });
                 }
-
-                // หากเกิดข้อผิดพลาดระหว่าง SPA Request
-                // ให้ส่ง Form แบบปกติผ่าน Browser แทน
-                //
-                // form.submit() จะส่งข้อมูลโดยตรง
-                // และไม่เรียก Submit Event นี้ซ้ำ
-                form.submit();
             })
 
 

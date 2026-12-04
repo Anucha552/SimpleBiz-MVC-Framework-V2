@@ -51,7 +51,7 @@ $bootstrapFailure = static function (string $message): void {
     $path = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
     $isApi = is_string($path) && ($path === '/api' || str_starts_with($path, '/api/'));
 
-    // API ตอบ JSON ส่วนเว็บที่ไม่เปิด development debug ตอบ body ว่าง
+    // API ตอบ JSON ส่วนเว็บที่ไม่เปิด development debug แสดงข้อความทั่วไป
     // เว็บใน development debug จะทำงานต่อเพื่อแสดงคำแนะนำการติดตั้งด้านล่าง
     if ($isApi || !$showDetails) {
         http_response_code(500);
@@ -63,6 +63,71 @@ $bootstrapFailure = static function (string $message): void {
                 'message' => $showDetails ? $message : 'Internal Server Error',
                 'errors' => [],
             ], JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE);
+        } else {
+            header('Content-Type: text/html; charset=UTF-8');
+            echo <<<'HTML'
+<!doctype html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>500 - เกิดข้อผิดพลาด</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #f3f5f9;
+            color: #172033;
+            font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+            text-align: center;
+        }
+        main { width: 100%; max-width: 860px; }
+        .badge {
+            display: inline-block;
+            color: #a32135;
+            background: #fde9ec;
+            border-radius: 6px;
+            padding: 6px 10px;
+            font-size: 13px;
+            font-weight: 700;
+            letter-spacing: .04em;
+        }
+        h1 { margin: 20px 0 8px; font-size: 32px; }
+        .intro { color: #59667a; margin: 0 0 24px; }
+        .card { background: #fff; border: 1px solid #dfe4ec; border-radius: 12px; overflow: hidden; }
+        .card-heading { padding: 20px 24px; border-bottom: 1px solid #e8ebf0; }
+        .card-heading h2 { margin: 0; font-size: 18px; }
+        .error-copy { padding: 20px 24px; line-height: 1.6; overflow-wrap: anywhere; }
+        .error-copy p { margin: 0; }
+        .note { color: #59667a; font-size: 14px; line-height: 1.6; margin-top: 24px; }
+        a { color: #2755a3; }
+        @media (max-width: 480px) {
+            h1 { font-size: 26px; }
+            .card-heading, .error-copy { padding: 16px; }
+        }
+    </style>
+</head>
+<body>
+    <main>
+        <span class="badge">HTTP 500</span>
+        <h1>เกิดข้อผิดพลาดในระบบ</h1>
+        <p class="intro">ไม่สามารถดำเนินการตามคำขอได้</p>
+        <section class="card" aria-labelledby="error-heading">
+            <div class="card-heading"><h2 id="error-heading">รายละเอียด</h2></div>
+            <div class="error-copy">
+                <p>ขออภัย เกิดข้อผิดพลาดในระบบ กรุณาลองใหม่อีกครั้ง</p>
+            </div>
+        </section>
+        <p class="note"><a href="/">กลับหน้าแรก</a></p>
+    </main>
+</body>
+</html>
+HTML;
         }
         exit;
     }

@@ -84,7 +84,23 @@ final class CsrfMiddlewareTest extends TestCase
         $this->assertInstanceOf(Response::class, $result);
         $this->assertSame(419, $result->getStatusCode());
         $this->assertSame('application/json; charset=UTF-8', $result->getHeaders()['Content-Type']);
+        $this->assertArrayNotHasKey('X-SimpleBiz-CSRF-Rejected', $result->getHeaders());
         $this->assertSame('CSRF token missing', json_decode($result->getBody(), true)['message']);
+    }
+
+    public function testSpaRejectionReturnsRetryable419WithoutChangingMpaRedirect(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_SERVER['REQUEST_URI'] = '/employees';
+        $_SERVER['HTTP_X_SIMPLEBIZ_SPA'] = '1';
+        $_POST['_csrf_token'] = 'expired';
+
+        $result = (new CsrfMiddleware())->handle();
+
+        $this->assertInstanceOf(Response::class, $result);
+        $this->assertSame(419, $result->getStatusCode());
+        $this->assertSame('1', $result->getHeaders()['X-SimpleBiz-CSRF-Rejected']);
+        $this->assertSame(Session::getCsrfToken(), $result->getHeaders()['X-CSRF-TOKEN']);
     }
 
     public function testApiInvalidTokenReturnsJson419(): void

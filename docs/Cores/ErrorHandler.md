@@ -18,8 +18,8 @@ Web entry point ลงทะเบียน handler หลังโหลด aut
 เมื่อเกิด exception หรือ fatal error ที่จัดการได้ จะบันทึก event `application.exception`
 หรือ `application.fatal` พร้อมชนิด ข้อความ ไฟล์ และบรรทัด จากนั้นส่ง HTTP 500
 ใน development ที่เปิด `APP_DEBUG=true` หน้าเว็บจะแสดงประเภท ข้อความ ไฟล์ และบรรทัด
-โดยไม่มี stack trace ส่วน production จะส่ง body
-ว่างสำหรับเว็บ และ JSON ข้อความทั่วไปสำหรับ API โดยไม่เปิดเผยรายละเอียด
+โดยไม่มี stack trace ส่วน production จะแสดงหน้าเว็บข้อความทั่วไป
+และ JSON ข้อความทั่วไปสำหรับ API โดยไม่เปิดเผยรายละเอียด
 การเรียก `response(500, $message)` หรือ `serverError($message)` โดยตรงจะบันทึก
 `application.error_response` และใช้กฎ production เดียวกัน
 
@@ -35,7 +35,7 @@ error ที่ถูก suppress ด้วย `@` หรือถูกปิ�
 ข้อผิดพลาดก่อน autoloader หรือ process ถูกระบบปฏิบัติการหยุด อาจไม่ผ่าน handler นี้
 
 หากไม่พบ autoloader หรือ `.env` ระบบบันทึกสาเหตุลง PHP error log และตอบ 500
-เป็น body ว่างสำหรับเว็บหรือ JSON ทั่วไปสำหรับ API โดยจะแสดงคำแนะนำสำหรับเว็บเฉพาะ
+เป็นหน้าเว็บข้อความทั่วไปหรือ JSON ทั่วไปสำหรับ API โดยจะแสดงคำแนะนำสำหรับเว็บเฉพาะ
 เมื่อกำหนด `APP_ENV=development` และ `APP_DEBUG=true` ใน environment ของ process
 ก่อนเริ่มแอป การตอบกลับช่วง bootstrap มี security headers พื้นฐาน แต่ยังไม่ส่ง CORS
 headers หาก CORS middleware ยังไม่ได้ทำงาน เพื่อไม่อนุญาต origin โดยไม่ตรวจ config
