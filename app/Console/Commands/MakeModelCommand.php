@@ -113,7 +113,7 @@ class {$name} extends Model
      * ถ้าเปิด ระบบจะจัดการคอลัมน์ deleted_at 
      * ให้อัตโนมัติเมื่อทำการลบเรคคอร์ด
      */
-    protected static bool \$softDeletes = false;
+    protected static bool \$softDeletes = true;
 
     // ใส่เมธอด query ที่ใช้ซ้ำบ่อยไว้ที่นี่ได้ เช่น scope หรือ helper
     // ตัวอย่างเมธอด query ที่ใช้ซ้ำบ่อย
