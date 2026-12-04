@@ -241,6 +241,75 @@ async function submit(h, form = new h.Form()) {
     return form;
 }
 
+test('marked authentication failure opens login as a full page for navigation and history', async () => {
+    const h = harness(async () => response(401, {
+        'X-SimpleBiz-Auth-Required': '1',
+        'X-SimpleBiz-Auth-Redirect': '/signin'
+    }));
+    const anchor = { getAttribute: () => '/protected', hasAttribute: () => false };
+    h.listeners.click({ target: { closest: () => anchor }, preventDefault() {}, stopPropagation() {} });
+    await tick();
+    assert.deepEqual(h.location.assigned, ['https://example.test/signin']);
+    assert.equal(h.target.innerHTML, 'original');
+    assert.equal(h.events.some(event => event.type === 'spa:after-render'), false);
+    assert.equal(h.events.some(event => event.type === 'spa:error'), false);
+
+    h.location.assigned.length = 0;
+    h.listeners.popstate();
+    await tick();
+    assert.deepEqual(h.location.assigned, ['https://example.test/signin']);
+    assert.equal(h.events.some(event => event.type === 'spa:error'), false);
+
+    h.location.assigned.length = 0;
+    await assert.rejects(h.window.SimpleBiz.router.load('/fragment'), error => error.cancelled === true);
+    assert.deepEqual(h.location.assigned, ['https://example.test/signin']);
+});
+
+test('authentication failure never retries a form and untrusted responses do not redirect', async () => {
+    let calls = 0;
+    const h = harness(async () => {
+        calls++;
+        return response(401, {
+            'X-SimpleBiz-Auth-Required': '1',
+            'X-SimpleBiz-Auth-Redirect': '/login'
+        });
+    });
+    const form = await submit(h);
+    assert.equal(calls, 1);
+    assert.equal(form.submits, 0);
+    assert.equal(form.resets, 0);
+    assert.equal(h.events.some(event => event.type === 'spa:error'), false);
+    assert.deepEqual(h.location.assigned, ['https://example.test/login']);
+
+    for (const result of [
+        response(401),
+        response(401, { 'X-SimpleBiz-Auth-Required': '1', 'X-SimpleBiz-Auth-Redirect': 'https://other.test/login' }),
+        response(401, { 'X-SimpleBiz-Auth-Required': '1', 'X-SimpleBiz-Auth-Redirect': 'http://[' }),
+        response(401, { 'X-SimpleBiz-Auth-Required': '1', 'X-SimpleBiz-Auth-Redirect': '/login' }, 'https://other.test/save'),
+        response(401, { 'X-SimpleBiz-Auth-Required': '1', 'X-SimpleBiz-Auth-Redirect': '/login' }, 'https://example.test/save', true)
+    ]) {
+        const other = harness(async () => result);
+        await assert.rejects(other.root.performRequest({ url: '/protected' }));
+        assert.deepEqual(other.location.assigned, []);
+        assert.equal(other.events.find(event => event.type === 'spa:error').detail.status, 401);
+    }
+});
+
+test('relative login locations resolve against the requested URL and ordinary redirects still render', async () => {
+    const h = harness(async () => response(401, {
+        'X-SimpleBiz-Auth-Required': '1',
+        'X-SimpleBiz-Auth-Redirect': 'login'
+    }, 'https://example.test/admin/protected'));
+    await assert.rejects(h.root.performRequest({ url: '/admin/protected' }));
+    assert.deepEqual(h.location.assigned, ['https://example.test/admin/login']);
+
+    const redirected = harness(async () => response(200, {}, 'https://example.test/destination', true));
+    await redirected.root.performRequest({ url: '/source', pushHistory: true });
+    assert.equal(redirected.target.innerHTML, 'new content');
+    assert.equal(redirected.location.href, 'https://example.test/destination');
+    assert.deepEqual(redirected.location.assigned, []);
+});
+
 test('failed POST and network errors preserve the form without a second submission', async () => {
     for (const result of [response(500), new TypeError('network secret')]) {
         let calls = 0;

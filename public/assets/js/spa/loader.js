@@ -455,6 +455,14 @@
             if (!response.ok) {
                 const error = new Error('HTTP ' + response.status);
                 error.status = response.status;
+                error.authRedirect = response.status === 401
+                    && !response.redirected
+                    && new URL(url, window.location.href).origin === window.location.origin
+                    && new URL(response.url || url, window.location.href).origin === window.location.origin
+                    && response.headers.get('X-SimpleBiz-Auth-Required') === '1'
+                    ? response.headers.get('X-SimpleBiz-Auth-Redirect')
+                    : null;
+                error.authRedirectBase = new URL(response.url || url, window.location.href).href;
                 error.csrfRejected = response.status === 419
                     && !response.redirected
                     && new URL(url, window.location.href).origin === window.location.origin
@@ -746,6 +754,24 @@
             });
 
         } catch (error) {
+
+            // ยอมรับปลายทางที่ middleware ยืนยันและอยู่ origin เดียวกันเท่านั้น
+            if (error && error.authRedirect && latestRequestIdByTarget.get(targetSelector) === requestId) {
+                let destination;
+                try {
+                    destination = new URL(error.authRedirect, error.authRedirectBase);
+                } catch (urlError) {
+                    if (!urlError || urlError.name !== 'TypeError') {
+                        throw urlError;
+                    }
+                }
+                if (destination && destination.origin === window.location.origin
+                    && (destination.protocol === 'http:' || destination.protocol === 'https:')) {
+                    error.cancelled = true;
+                    window.location.assign(destination.href);
+                    throw error;
+                }
+            }
 
             // ตรวจสอบว่า Request ถูกยกเลิกหรือไม่
             if (error && error.name === 'AbortError') {

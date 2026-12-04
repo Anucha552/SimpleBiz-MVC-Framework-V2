@@ -140,7 +140,7 @@ metadata เพื่อไม่ให้ส่วนย่อยเปลี�
 <h1 data-spa-text="heading">ไฟล์ของฉัน</h1>
 ```
 
-เมื่อ navigation หรือ history เปลี่ยนหน้าหลักสำเร็จ framework จะนำ `heading`
+--เมื่อ navigation หรือ history เปลี่ยนหน้าหลักสำเร็จ framework จะนำ `heading`
 ไปแสดงเป็นข้อความ และเพิ่มหรือลบ class `menu-selected` ตามว่า `page` ตรงกับ
 `my-drive` หรือไม่ โดย `data-spa-aria-current` กำหนด `aria-current="page"`
 เมื่อค่าตรงกัน class ที่ใช้สามารถตั้งชื่อและเขียน CSS เองได้
@@ -245,6 +245,14 @@ SimpleBiz.router.on('after-render', (event) => {
 
 ## พฤติกรรม fallback
 
+- เมื่อ `AuthMiddleware` ปฏิเสธ web SPA request จะส่ง 401 พร้อม
+  `X-SimpleBiz-Auth-Required: 1` และ `X-SimpleBiz-Auth-Redirect` ตามค่า
+  `auth.auth_redirect_to` (ค่าเริ่มต้น `/login`) เพื่อให้ SPA เปิดหน้าเข้าสู่ระบบ
+  ทั้งหน้า โดยรับเฉพาะ response ที่ไม่ผ่าน redirect และปลายทาง origin เดียวกัน
+  ส่วน web MPA ยังคง redirect และ API ยังคงตอบ 401 ตามเดิม
+- การเปิดหน้า login เกิดเมื่อแท็บส่ง SPA request หลังหมด session เท่านั้น;
+  แท็บที่เปิดค้างและยังไม่ส่ง request จะไม่เปลี่ยนหน้าทันที
+- 401 อื่นที่ไม่มี marker ยังคงแจ้ง error ตามปกติ และไม่มีการส่งฟอร์มซ้ำ
 - ลิงก์หรือฟอร์มที่ไม่ผ่านเงื่อนไข SPA จะทำงานแบบ MPA
 - หาก request ของลิงก์หรือฟอร์มล้มเหลวก่อน swap ระบบคงเนื้อหาเดิมและแจ้ง error;
   ปัญหาหลัง swap อาจทำให้เนื้อหาเปลี่ยนไปแล้ว ไม่ควรสมมติว่าทุก error ย้อน DOM กลับ

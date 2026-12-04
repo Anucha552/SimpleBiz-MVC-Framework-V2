@@ -27,6 +27,7 @@ use App\Core\Logger;
 use App\Core\Response;
 use App\Core\Session;
 use App\Core\Config;
+use App\Core\Request;
 
 class AuthMiddleware extends Middleware
 {
@@ -98,6 +99,15 @@ class AuthMiddleware extends Middleware
         $redirectTo = (string) Config::get('auth.auth_redirect_to', '/login');
         if ($redirectTo === '') {
             $redirectTo = '/login';
+        }
+
+        // SPA ต้องเปิดหน้าเข้าสู่ระบบทั้งหน้า ไม่ใช่นำ HTML มาใส่ใน layout เดิม
+        $request = $request ?? new Request();
+        if ($request->isSpaRequest()) {
+            return Response::html('Authentication required', 401)
+                ->withHeader('X-SimpleBiz-Auth-Required', '1')
+                ->withHeader('X-SimpleBiz-Auth-Redirect', $redirectTo)
+                ->withHeader('Cache-Control', 'no-store');
         }
 
         return $this->redirect($redirectTo);
