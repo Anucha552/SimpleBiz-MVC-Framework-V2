@@ -182,7 +182,7 @@ class MaintenanceMiddleware extends Middleware
 
         // กำหนดว่าเป็นคำขอ API หรือไม่
         $uri = $_SERVER['REQUEST_URI'] ?? '';
-        $isApiRequest = preg_match('#^/api(/|$)#', $uri);
+        $isApiRequest = \App\Core\Request::isApiUri($uri);
 
         if ($isApiRequest) {
             // คืนค่า JSON สำหรับ API
@@ -243,88 +243,12 @@ class MaintenanceMiddleware extends Middleware
      */
     private function getMaintenanceHTML(array $data): string
     {
-        $message = htmlspecialchars($data['message'] ?? 'ขออภัย เว็บไซต์อยู่ระหว่างการปรับปรุง', ENT_QUOTES, 'UTF-8');
+        $code = 503;
+        $error = $data['message'] ?? 'ขออภัย เว็บไซต์อยู่ระหว่างการปรับปรุง';
         $retryAfter = $data['retry_after'] ?? null;
-        
-        $retryHTML = '';
-        if ($retryAfter) {
-            $retryHTML = '<p class="retry">คาดว่าจะกลับมาให้บริการ: ' . htmlspecialchars($retryAfter, ENT_QUOTES, 'UTF-8') . '</p>';
-        }
-
-        return <<<HTML
-<!DOCTYPE html>
-<html lang="th">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ปรับปรุงระบบ</title>
-    <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-            background: #667eea;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            min-height: 100vh;
-            padding: 20px;
-        }
-        .container {
-            background: white;
-            border-radius: 20px;
-            padding: 60px 40px;
-            max-width: 600px;
-            text-align: center;
-        }
-        .icon {
-            font-size: 80px;
-            margin-bottom: 20px;
-        }
-        h1 {
-            color: #333;
-            font-size: 32px;
-            margin-bottom: 20px;
-        }
-        p {
-            color: #666;
-            font-size: 18px;
-            line-height: 1.6;
-            margin-bottom: 30px;
-        }
-        .retry {
-            color: #667eea;
-            font-weight: 600;
-            margin-top: 20px;
-        }
-        .spinner {
-            border: 4px solid #f3f3f3;
-            border-top: 4px solid #667eea;
-            border-radius: 50%;
-            width: 50px;
-            height: 50px;
-            animation: spin 1s linear infinite;
-            margin: 30px auto;
-        }
-        @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-        }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <div class="icon">🔧</div>
-        <h1>กำลังปรับปรุงระบบ</h1>
-        <p>{$message}</p>
-        <div class="spinner"></div>
-        {$retryHTML}
-        <p style="font-size: 14px; color: #999; margin-top: 30px;">
-            กรุณากลับมาอีกครั้งในภายหลัง ขออภัยในความไม่สะดวก
-        </p>
-    </div>
-</body>
-</html>
-HTML;
+        ob_start();
+        require __DIR__ . '/../../Views/errors/503.php';
+        return (string) ob_get_clean();
     }
 
     /**

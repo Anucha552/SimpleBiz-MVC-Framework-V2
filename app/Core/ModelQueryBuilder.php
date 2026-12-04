@@ -75,7 +75,8 @@ class ModelQueryBuilder extends QueryBuilder
      * ```
      * 
      * @param array $data ข้อมูลที่ต้องการแทรก โดยจะถูกกรองตาม fillable/guarded และเพิ่ม timestamps อัตโนมัติถ้าเปิดใช้งาน
-     * @return bool คืนค่า true ถ้าแทรกข้อมูลสำเร็จ, false ถ้าแทรกข้อมูลไม่สำเร็จ
+     * @return bool คืนค่า true ถ้าแทรกข้อมูลสำเร็จ, false ถ้าข้อมูลว่าง
+     * @throws \Throwable เมื่อฐานข้อมูลไม่สามารถแทรกข้อมูลได้
      */
     public function insert(array $data): bool
     {
@@ -95,7 +96,8 @@ class ModelQueryBuilder extends QueryBuilder
      * ```
      * 
      * @param array $data ข้อมูลที่ต้องการแทรก โดยจะถูกกรองตาม fillable/guarded และเพิ่ม timestamps อัตโนมัติถ้าเปิดใช้งาน
-     * @return int คืนค่า id ของเรคคอร์ดที่ถูกแทรก
+     * @return int คืนค่า id ของเรคคอร์ดที่ถูกแทรก หรือ 0 เมื่อข้อมูลว่างหรือไม่มี ID
+     * @throws \Throwable เมื่อฐานข้อมูลไม่สามารถแทรกข้อมูลได้
      */
     public function insertGetId(array $data): int
     {

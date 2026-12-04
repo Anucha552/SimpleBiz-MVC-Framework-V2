@@ -117,6 +117,33 @@ class QueryBuilderTest extends TestCase
         $this->assertSame(123, $id);
     }
 
+    public function testInsertPropagatesDatabaseFailureAndClearsQuery()
+    {
+        $db = $this->createMock(Database::class);
+        $db->method('execute')->willThrowException(new \RuntimeException('insert failed'));
+        $qb = new QueryBuilder($db, 'users');
+        $qb->where('id', '=', 7);
+
+        try {
+            $qb->insert(['name' => 'Alice']);
+            $this->fail('Expected database failure');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('insert failed', $e->getMessage());
+        }
+
+        $this->assertStringNotContainsString('WHERE', $qb->toSql());
+    }
+
+    public function testInsertGetIdPropagatesDatabaseFailure()
+    {
+        $db = $this->createMock(Database::class);
+        $db->method('execute')->willThrowException(new \RuntimeException('insert failed'));
+        $qb = new QueryBuilder($db, 'users');
+
+        $this->expectExceptionMessage('insert failed');
+        $qb->insertGetId(['name' => 'Alice']);
+    }
+
     public function testUpdateThrowsWithoutWhere()
     {
         $this->expectException(\RuntimeException::class);
@@ -217,6 +244,32 @@ class QueryBuilderTest extends TestCase
         $qb = new QueryBuilder($db, 'users');
         $count = $qb->where('id', '=', 7)->delete();
         $this->assertSame(1, $count);
+    }
+
+    public function testDeletePropagatesDatabaseFailureAndClearsQuery()
+    {
+        $db = $this->createMock(Database::class);
+        $db->method('execute')->willThrowException(new \RuntimeException('delete failed'));
+        $qb = new QueryBuilder($db, 'users');
+        $qb->where('id', '=', 7);
+
+        try {
+            $qb->delete();
+            $this->fail('Expected database failure');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('delete failed', $e->getMessage());
+        }
+
+        $this->assertStringNotContainsString('WHERE', $qb->toSql());
+    }
+
+    public function testDeleteReturnsZeroWhenNoRowsMatch()
+    {
+        $db = $this->createMock(Database::class);
+        $db->method('execute')->willReturn(0);
+        $qb = new QueryBuilder($db, 'users');
+
+        $this->assertSame(0, $qb->where('id', '=', 7)->delete());
     }
 
     public function testTransactionMethodsDelegateToDb()

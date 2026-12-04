@@ -395,6 +395,7 @@ abstract class Model
      *
      * @param array $data ข้อมูลที่ต้องการบันทึก
      * @return int คืนค่า id ของแถวที่สร้าง
+     * @throws \Throwable เมื่อฐานข้อมูลไม่สามารถแทรกข้อมูลได้
      */
     public static function create(array $data): int
     {

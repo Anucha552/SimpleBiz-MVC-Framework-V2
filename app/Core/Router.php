@@ -307,7 +307,9 @@ class Router
                 return;
             }
 
-            $this->notFound();
+            $response = ErrorHandler::response(404)
+                ->withHeaders($request->getResponseHeaders(), false);
+            $this->attachSpaCsrfHeader($response, $request)->send();
             return;
         }
 
@@ -402,35 +404,7 @@ class Router
         }
 
         // เรียกเมธอดของตัวควบคุมพร้อมพารามิเตอร์ที่สร้างขึ้นใน Controller
-        try {
-            $result = call_user_func_array([$controller, $methodName], $params);
-        } catch (\Throwable $e) {
-            $logger = new \App\Core\Logger();
-            $logger->error('controller.exception', [
-                'controller' => $controllerClass,
-                'method' => $methodName,
-                'message' => $e->getMessage(),
-                'file' => $e->getFile(),
-                'line' => $e->getLine(),
-                'route' => $_SERVER['REQUEST_URI'] ?? '',
-            ]);
-
-            $isApiRequest = preg_match('#^/api(/|$)#', $_SERVER['REQUEST_URI'] ?? '');
-            if ($isApiRequest) {
-                ErrorHandler::response(500, 'เกิดข้อผิดพลาดระหว่างประมวลผล กรุณาลองใหม่อีกครั้ง')
-                    ->withHeaders($request->getResponseHeaders(), false)
-                    ->withHeader('X-CSRF-TOKEN', Session::getCsrfToken() ?? Session::generateCsrfToken())
-                    ->send();
-                return;
-            }
-
-            Session::flash('error', 'เกิดข้อผิดพลาดระหว่างประมวลผล กรุณาลองใหม่อีกครั้ง');
-            \App\Helpers\UrlHelper::back('/')
-                ->withHeaders($request->getResponseHeaders(), false)
-                ->withHeader('X-CSRF-TOKEN', Session::getCsrfToken() ?? Session::generateCsrfToken())
-                ->send();
-            return;
-        }
+        $result = call_user_func_array([$controller, $methodName], $params);
         
         $response = null;
 
@@ -604,18 +578,4 @@ class Router
         return '/' . $uri;
     }
 
-    /**
-     * จัดการ 404 ไม่พบหน้า
-     * 
-     * จุดประสงค์: แสดงหน้าข้อผิดพลาด 404 เมื่อไม่พบเส้นทางที่ตรงกัน
-     * notFound() ควรใช้กับอะไร: เมื่อไม่พบเส้นทางที่ตรงกับคำขอ
-     * ตัวอย่างการใช้งาน:
-     * ```php
-     * $this->notFound();
-     * ```
-     */
-    private function notFound(): void
-    {
-        ErrorHandler::notFound();
-    }
 }

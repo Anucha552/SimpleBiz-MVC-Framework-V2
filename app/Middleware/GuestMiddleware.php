@@ -85,7 +85,7 @@ class GuestMiddleware extends Middleware
 
             // กำหนดว่าเป็นคำขอ API หรือไม่
             $uri = $_SERVER['REQUEST_URI'] ?? '';
-            $isApiRequest = preg_match('#^/api(/|$)#', $uri);
+            $isApiRequest = \App\Core\Request::isApiUri($uri);
 
             if ($isApiRequest) {
                 // คำขอ API - คืนค่าข้อความ

@@ -177,7 +177,7 @@ class RoleMiddleware extends Middleware
     private function handleUnauthorized(): Response
     {
         $uri = $_SERVER['REQUEST_URI'] ?? '';
-        $isApiRequest = preg_match('#^/api(/|$)#', $uri);
+        $isApiRequest = \App\Core\Request::isApiUri($uri);
 
         if ($isApiRequest) {
             return $this->jsonError('Authentication required', 401);
@@ -197,7 +197,7 @@ class RoleMiddleware extends Middleware
     private function handleForbidden(): Response
     {
         $uri = $_SERVER['REQUEST_URI'] ?? '';
-        $isApiRequest = preg_match('#^/api(/|$)#', $uri);
+        $isApiRequest = \App\Core\Request::isApiUri($uri);
 
         if ($isApiRequest) {
             return $this->jsonError('Insufficient permissions', 403);

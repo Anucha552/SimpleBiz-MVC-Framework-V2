@@ -23,17 +23,57 @@
  * - การแสดงข้อผิดพลาดถูกปิดในสภาพแวดล้อมจริง
  */
 
-// เปิด output buffering เพื่อให้สามารถควบคุมการส่งออกทั้งหมดได้
-// (ErrorHandler จะล้าง buffer ก่อนแสดงหน้า error ดังนั้นจะไม่ซ้อนกัน)
+// รายงาน error ทุกระดับให้ handler บันทึกหรือจัดการ โดยไม่ให้ PHP แสดงรายละเอียดโดยตรง
+error_reporting(E_ALL);
+ini_set('display_errors', '0');
+
+// เก็บ output ไว้เพื่อให้ ErrorHandler ล้างก่อนส่งหน้า error ได้
 if (!ob_get_level()) {
     ob_start();
 }
+
+// กำหนด security headers พื้นฐานตั้งแต่ bootstrap เผื่อเกิด error ก่อน middleware ทำงาน
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: strict-origin-when-cross-origin');
+header('X-Frame-Options: SAMEORIGIN');
+header('Permissions-Policy: geolocation=(), microphone=(), camera=()');
+
+// จัดการกรณีเริ่มแอปไม่ได้ก่อนที่ autoloader หรือ .env จะพร้อมใช้งาน
+$bootstrapFailure = static function (string $message): void {
+    error_log('Application bootstrap failed: ' . $message);
+
+    // ใช้ environment ของ process เพราะยังไม่สามารถพึ่งค่าใน .env ได้
+    $env = getenv('APP_ENV') ?: ($_ENV['APP_ENV'] ?? $_SERVER['APP_ENV'] ?? '');
+    $debug = getenv('APP_DEBUG') ?: ($_ENV['APP_DEBUG'] ?? $_SERVER['APP_DEBUG'] ?? '');
+    $showDetails = $env === 'development' && in_array(strtolower((string) $debug), ['1', 'true', 'on', 'yes'], true);
+
+    // ตรวจเฉพาะ path เพื่อให้ /api ที่มี query string ได้รับ JSON เช่นกัน
+    $path = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
+    $isApi = is_string($path) && ($path === '/api' || str_starts_with($path, '/api/'));
+
+    // API ตอบ JSON ส่วนเว็บที่ไม่เปิด development debug ตอบ body ว่าง
+    // เว็บใน development debug จะทำงานต่อเพื่อแสดงคำแนะนำการติดตั้งด้านล่าง
+    if ($isApi || !$showDetails) {
+        http_response_code(500);
+        if ($isApi) {
+            header('Content-Type: application/json; charset=UTF-8');
+            echo json_encode([
+                'success' => false,
+                'data' => null,
+                'message' => $showDetails ? $message : 'Internal Server Error',
+                'errors' => [],
+            ], JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE);
+        }
+        exit;
+    }
+};
 
 // เส้นทางไปยัง Composer autoloader
 $autoloadPath = __DIR__ . '/../vendor/autoload.php';
 
 // ตรวจสอบว่า Composer dependencies ถูกติดตั้งแล้วหรือไม่
 if (!file_exists($autoloadPath)) {
+    $bootstrapFailure('Composer dependencies are not installed.');
     // แสดงข้อความแนะนำที่เป็นมิตรสำหรับนักพัฒนา
     http_response_code(500);
     ?>
@@ -131,12 +171,16 @@ if (!file_exists($autoloadPath)) {
 // โหลด Composer autoloader
 require_once $autoloadPath;
 
+// ลงทะเบียน handler ก่อนเริ่ม session และโหลด config หรือฐานข้อมูล เพื่อดัก error ช่วง bootstrap
+App\Core\ErrorHandler::register();
+
 // เริ่ม session ด้วยค่าเริ่มต้นที่ปลอดภัย (หลังจากโหลด autoloader แล้ว)
 App\Core\Session::start();
 
 // ตรวจสอบไฟล์ .env
 $envPath = __DIR__ . '/../.env';
 if (!file_exists($envPath)) {
+    $bootstrapFailure('The .env file is missing.');
     // แสดงหน้าแจ้งเตือนไฟล์ .env ไม่มี
     http_response_code(500);
     ?>
@@ -259,24 +303,19 @@ if (file_exists($envPath)) {
 
 // โหลดการตั้งค่าแอปพลิเคชัน
 $config = require __DIR__ . '/../config/app.php';
+// กำหนดโหมดของ handler หลังโหลด config; production จะไม่แสดงรายละเอียด debug
+App\Core\ErrorHandler::configure(
+    ($config['env'] ?? 'production') === 'production',
+    (bool) ($config['debug'] ?? false)
+);
 
 // ตรวจสอบว่า APP_KEY ถูกตั้งค่าใน production
 if (($config['env'] ?? 'development') === 'production') {
     $appKey = env('APP_KEY', '', 'string');
     if (!is_string($appKey) || strlen(trim($appKey)) < 16) {
-        http_response_code(500);
-        echo 'ค่า APP_KEY หายไปหรือสั้นเกินไป โปรดตั้งค่า APP_KEY ที่ปลอดภัยในไฟล์ .env (อย่างน้อย 64 ตัวอักษร) และรีสตาร์ทเซิร์ฟเวอร์';
-        exit;
+        // ให้ global handler บันทึก error แทนการแสดงรายละเอียดแก่ผู้ใช้
+        throw new RuntimeException('APP_KEY is missing or too short.');
     }
-}
-
-// ตั้งค่าการรายงานข้อผิดพลาดตามสภาพแวดล้อม
-if ($config['env'] === 'production') {
-    error_reporting(0); // ปิดการรายงานข้อผิดพลาดทั้งหมด
-    ini_set('display_errors', '0'); // ไม่แสดงข้อผิดพลาดบนหน้าจอ
-} else {
-    error_reporting(E_ALL); // รายงานข้อผิดพลาดทั้งหมด
-    ini_set('display_errors', '1'); // แสดงข้อผิดพลาดบนหน้าจอ
 }
 
 // ตั้งค่า timezone
@@ -286,67 +325,6 @@ date_default_timezone_set($config['timezone']);
 App\Core\Model::setConnection(
     App\Core\Database::getInstance()
 );
-
-// ===== Global error/exception handlers =====
-$logger = new App\Core\Logger();
-
-set_error_handler(static function (int $severity, string $message, string $file, int $line): bool {
-    // หากข้อผิดพลาดถูกปิดใช้งานโดยการตั้งค่า error_reporting ปัจจุบัน ให้ข้ามไป
-    if (!(error_reporting() & $severity)) {
-        return false;
-    }
-
-    throw new \ErrorException($message, 0, $severity, $file, $line);
-});
-
-// จัดการข้อยกเว้นที่ไม่ได้จับ
-set_exception_handler(static function (\Throwable $e) use ($config, $logger): void {
-    $logger->error('application.exception', [
-        'type' => get_class($e),
-        'message' => $e->getMessage(),
-        'file' => $e->getFile(),
-        'line' => $e->getLine(),
-    ]);
-
-    $message = '';
-    if (($config['env'] ?? 'development') !== 'production') {
-        $message = $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine();
-    }
-
-    App\Core\ErrorHandler::serverError($message);
-});
-
-// จัดการข้อผิดพลาดร้ายแรงก่อนปิดโปรแกรม
-register_shutdown_function(static function () use ($config, $logger): void {
-    $error = error_get_last(); // ดึงข้อผิดพลาดล่าสุดจาก shutdown function
-    
-    // ถ้าไม่มีข้อผิดพลาด ให้คืนค่า
-    if (!$error) {
-        return;
-    }
-
-    // ตรวจสอบว่าข้อผิดพลาดเป็นประเภทร้ายแรงหรือไม่
-    $fatalTypes = [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR];
-    if (!in_array($error['type'] ?? 0, $fatalTypes, true)) {
-        return;
-    }
-
-    // บันทึกข้อผิดพลาดร้ายแรงในล็อก
-    $logger->error('application.fatal', [
-        'type' => $error['type'] ?? null,
-        'message' => $error['message'] ?? '',
-        'file' => $error['file'] ?? '',
-        'line' => $error['line'] ?? 0,
-    ]);
-
-    // แสดงหน้าข้อผิดพลาดทั่วไป
-    $message = '';
-    if (($config['env'] ?? 'development') !== 'production') {
-        $message = ($error['message'] ?? '') . ' in ' . ($error['file'] ?? '') . ':' . ($error['line'] ?? 0);
-    }
-
-    App\Core\ErrorHandler::serverError($message);
-});
 
 // สร้าง Container และลงทะเบียน binding พื้นฐาน แล้วสร้าง router โดยส่ง Container เข้าไป
 $container = new App\Core\Container();
@@ -380,6 +358,8 @@ if (is_file($routesCacheFile)) {
 
 // ===== Global middleware (ก่อน routing) =====
 $request = new App\Core\Request();
+// ให้ handler นำ response headers ที่ middleware กำหนดไว้ไปใช้เมื่อตอบ unhandled error
+App\Core\ErrorHandler::setRequest($request);
 
 // กำหนด middleware ทั่วไป (ลำดับ: Logging → Maintenance → SecurityHeaders)
 // (ใช้กับทุกคำขอ)
@@ -389,9 +369,9 @@ $globalMiddleware = [
     App\Middleware\Systems\SecurityHeadersMiddleware::class, // ตั้งค่า HTTP security headers
 ];
 
-// เพิ่ม middleware เฉพาะสำหรับคำขอ API
+// ตรวจ path ของคำขอเพื่อเพิ่ม middleware เฉพาะ API โดยไม่ให้ query string กระทบผลตรวจ
 $uri = $_SERVER['REQUEST_URI'] ?? '';
-$isApiRequest = preg_match('#^/api(/|$)#', $uri);
+$isApiRequest = App\Core\Request::isApiUri($uri);
 
 // ตรวจสอบถ้าเป็นคำขอ API
 if ($isApiRequest) {

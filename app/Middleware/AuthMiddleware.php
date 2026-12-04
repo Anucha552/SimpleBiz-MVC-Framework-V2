@@ -77,7 +77,7 @@ class AuthMiddleware extends Middleware
 
         // กำหนดว่าเป็นคำขอ API หรือคำขอ web
         $uri = $_SERVER['REQUEST_URI'] ?? '';
-        $isApiRequest = preg_match('#^/api(/|$)#', $uri);
+        $isApiRequest = \App\Core\Request::isApiUri($uri);
 
         if ($isApiRequest) {
             // คำขอ API - คืนค่าข้อผิดพลาด JSON

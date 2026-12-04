@@ -176,7 +176,17 @@ class Database
         ];
         $this->queryLog[] = $entry;
         if ($this->logger) {
-            $this->logger->info('db.query', $entry);
+            $this->logSafely('info', 'db.query', $entry);
+        }
+    }
+
+    private function logSafely(string $level, string $event, array $context): void
+    {
+        try {
+            $this->getLogger()->$level($event, $context);
+        } catch (\Throwable $e) {
+            error_log('Database logger failed for ' . $event . ': ' . $e->getMessage());
+            error_log($event . (isset($context['error']) ? ': ' . $context['error'] : ''));
         }
     }
 
@@ -379,7 +389,7 @@ class Database
             $duration = (microtime(true) - $start) * 1000.0;
             $this->recordQuery($sql, $params, $duration);
             if ($duration > 500.0) {
-                $this->getLogger()->warning('db.slow_query', [
+                $this->logSafely('warning', 'db.slow_query', [
                     'sql' => $sql,
                     'params' => $params,
                     'duration_ms' => $duration,
@@ -388,7 +398,7 @@ class Database
             return $stmt;
         } catch (\Throwable $e) {
             $duration = (microtime(true) - $start) * 1000.0;
-            $this->getLogger()->error('db.query_error', [
+            $this->logSafely('error', 'db.query_error', [
                 'sql' => $sql,
                 'params' => $params,
                 'error' => $e->getMessage(),
@@ -551,7 +561,7 @@ class Database
             $duration = (microtime(true) - $start) * 1000.0;
             $this->recordQuery($sql, $params, $duration);
             if ($duration > 500.0) {
-                $this->getLogger()->warning('db.slow_query', [
+                $this->logSafely('warning', 'db.slow_query', [
                     'sql' => $sql,
                     'params' => $params,
                     'duration_ms' => $duration,
@@ -560,7 +570,7 @@ class Database
             return $stmt->rowCount();
         } catch (\Throwable $e) {
             $duration = (microtime(true) - $start) * 1000.0;
-            $this->getLogger()->error('db.execute_error', [
+            $this->logSafely('error', 'db.execute_error', [
                 'sql' => $sql,
                 'params' => $params,
                 'error' => $e->getMessage(),
@@ -654,7 +664,7 @@ class Database
             $duration = (microtime(true) - $start) * 1000.0;
             $this->recordQuery($sql, [], $duration);
             if ($duration > 500.0) {
-                $this->getLogger()->warning('db.slow_query', [
+                $this->logSafely('warning', 'db.slow_query', [
                     'sql' => $sql,
                     'params' => [],
                     'duration_ms' => $duration,
@@ -663,7 +673,7 @@ class Database
             return $result;
         } catch (\Throwable $e) {
             $duration = (microtime(true) - $start) * 1000.0;
-            $this->getLogger()->error('db.exec_raw_error', [
+            $this->logSafely('error', 'db.exec_raw_error', [
                 'sql' => $sql,
                 'params' => [],
                 'error' => $e->getMessage(),

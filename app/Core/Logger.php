@@ -91,6 +91,8 @@ class Logger
      */ 
     private bool $enabled;
 
+    private ?string $unavailableReason = null;
+
     /**
      * สร้างอินสแตนซ์ logger
      * จุดประสงค์: กำหนดค่าเริ่มต้นสำหรับ logger รวมถึงไฟล์ล็อก ขนาดสูงสุด และการเก็บรักษา
@@ -126,13 +128,14 @@ class Logger
 
         if (!is_dir($logDir)) {
             if (!@mkdir($logDir, 0755, true) && !is_dir($logDir)) {
-                throw new RuntimeException("Logger: unable to create log directory: {$logDir}");
+                $this->unavailableReason = "unable to create log directory: {$logDir}";
+                return;
             }
         }
 
         // ตรวจสอบว่าไดเรกทอรีสามารถเขียนได้
         if (!is_writable($logDir)) {
-            throw new \RuntimeException("Logger: log directory not writable: {$logDir}");
+            $this->unavailableReason = "log directory not writable: {$logDir}";
         }
     }
 
@@ -269,11 +272,18 @@ class Logger
             $requestId
         );
 
-        // ก่อนเขียน ให้ตรวจสอบการหมุนไฟล์
-        $this->maybeRotate();
-
-        // เขียนลงไฟล์ล็อก
-        file_put_contents($this->logFile, $logMessage, FILE_APPEND | LOCK_EX);
+        try {
+            if ($this->unavailableReason !== null) {
+                throw new RuntimeException($this->unavailableReason);
+            }
+            $this->maybeRotate();
+            if (@file_put_contents($this->logFile, $logMessage, FILE_APPEND | LOCK_EX) === false) {
+                throw new RuntimeException("unable to write log file: {$this->logFile}");
+            }
+        } catch (\Throwable $e) {
+            error_log('Application logger failed: ' . $e->getMessage());
+            error_log(rtrim($logMessage, "\n"));
+        }
 
         // สำหรับเหตุการณ์ความปลอดภัยที่สำคัญ ให้บันทึกลงล็อกข้อผิดพลาด PHP ด้วย
         if ($level === 'SECURITY') {

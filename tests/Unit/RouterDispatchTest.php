@@ -199,6 +199,23 @@ final class RouterDispatchTest extends TestCase
         $this->assertStringContainsString('"blocked":true', $output);
     }
 
+    public function testNotFoundPreservesRequestHeaders(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $_SERVER['REQUEST_URI'] = '/missing';
+        $_SERVER['SCRIPT_NAME'] = '/index.php';
+        $request = new Request();
+        $request->setResponseHeader('X-Test-Header', 'preserved');
+        Response::clearLastSentHeaders();
+
+        ob_start();
+        (new Router())->dispatch($request);
+        $output = ob_get_clean();
+
+        $this->assertStringContainsString('HTTP 404', $output);
+        $this->assertContains('X-Test-Header: preserved', Response::getLastSentHeaders());
+    }
+
     public function testSpaRequestIncludesCsrfHeaderOnResponse(): void
     {
         \App\Core\Response::clearLastSentHeaders();

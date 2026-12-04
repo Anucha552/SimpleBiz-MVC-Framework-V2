@@ -10,6 +10,20 @@ use Tests\TestCase;
 
 final class ValidationMiddlewareTest extends TestCase
 {
+    public function testApiRootWithQueryReturnsValidationErrorAsJson(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_SERVER['REQUEST_URI'] = '/api?test=1';
+        $_SERVER['CONTENT_TYPE'] = 'application/x-www-form-urlencoded';
+        $_POST = ['email' => ''];
+
+        $result = (new ValidationMiddleware(['email' => 'required|email']))->handle();
+
+        $this->assertInstanceOf(\App\Core\Response::class, $result);
+        $this->assertSame(422, $result->getStatusCode());
+        $this->assertSame('application/json; charset=UTF-8', $result->getHeaders()['Content-Type']);
+    }
+
     public function testWebValidationFailureFlashesErrorsAndOldInputAndRedirects(): void
     {
         // Ensure session is started and clean for this test

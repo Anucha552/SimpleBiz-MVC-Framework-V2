@@ -66,6 +66,23 @@ class Request
     private string $requestId;
 
     /**
+     * ตรวจสอบว่า URI เป็นเส้นทาง API หรือไม่ โดยไม่นำ query string มาพิจารณา
+     * จุดประสงค์: แยกคำขอ API ออกจากคำขอเว็บ
+     * ตัวอย่างการใช้งาน:
+     * ```php
+     * $isApi = Request::isApiUri('/api/users?page=1');
+     * ```
+     *
+     * @param string $uri URI ของคำขอ
+     * @return bool คืนค่า true เมื่อ path เป็น /api หรือขึ้นต้นด้วย /api/
+     */
+    public static function isApiUri(string $uri): bool
+    {
+        $path = parse_url($uri, PHP_URL_PATH);
+        return is_string($path) && ($path === '/api' || str_starts_with($path, '/api/'));
+    }
+
+    /**
      * สร้างอินสแตนซ์ Request ใหม่
      * จุดประสงค์: เตรียมข้อมูลคำขอจากตัวแปรสุดยอดของ PHP
      * ตัวอย่างการใช้งาน:

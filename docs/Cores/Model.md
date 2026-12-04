@@ -1,196 +1,256 @@
-# Model Usage Guide
+# คู่มือใช้งาน Model
 
-เอกสารนี้อธิบายการใช้งาน `Model`, `ModelQueryBuilder` และ `QueryBuilder` ตาม implementation ปัจจุบัน
+เอกสารนี้อธิบายการเรียกใช้ Model ที่มีอยู่ในแอป เช่น `Files` และ `Folders` สำหรับค้นหา เพิ่ม แก้ไข และลบข้อมูล ตัวอย่างสมมติว่าแอปตั้งค่าการเชื่อมต่อฐานข้อมูลไว้แล้ว
 
-## 1. สร้าง Model
+ผลลัพธ์จากการอ่านเป็น array ไม่ใช่ Model object: `get()` คืน array ของแถว, ส่วน `first()` และ `find()` คืนแถวเดียวหรือ `null`
 
-สร้างคลาสสืบทอดจาก `App\Core\Model` และกำหนดชื่อตาราง
+## รูปแบบการ chain
 
-```php
-namespace App\Models;
-
-use App\Core\Model;
-
-class User extends Model
-{
-    protected static string $table = 'users';
-    protected static string $primaryKey = 'id';
-    protected static array $fillable = ['name', 'email', 'password'];
-    protected static bool $timestamps = true;
-    protected static bool $softDeletes = true;
-}
-```
-
-การตั้งค่าที่รองรับ:
-
-- `$table` ต้องกำหนดใน Model ลูก
-- `$primaryKey` ใช้โดย `Model::find()` และมีค่าเริ่มต้นเป็น `id`
-- `$fillable` ระบุคอลัมน์ที่อนุญาตให้ `create()` และ `update()` รับจาก array
-- ถ้า `$fillable` ว่าง จะอนุญาตทุกคอลัมน์ยกเว้น `$guarded` ซึ่งค่าเริ่มต้นคือ `['id']`
-- `$timestamps` เปิดโดยปริยาย และเพิ่ม `created_at` / `updated_at` ตอนเพิ่มข้อมูล รวมถึง `updated_at` ตอนอัปเดตข้อมูลปกติ
-- `$softDeletes` ปิดโดยปริยาย เมื่อเปิดใช้จะกรอง `deleted_at IS NULL` ใน query ปกติ
-
-`fillable` เป็นตัวกรอง mass assignment ไม่ได้เข้ารหัสหรือแฮชค่าของคอลัมน์ เช่น `password` ให้โดยอัตโนมัติ
-
-## 2. ตั้งค่าการเชื่อมต่อฐานข้อมูล
-
-ตั้ง connection ก่อนเรียกใช้ Model โดยปกติทำครั้งเดียวในขั้นตอน bootstrap ของแอป:
+เริ่ม query ด้วย static method ของ Model เช่น `Files::where(...)` หรือ `Folders::select(...)` แล้วต่อ method เพื่อกรอง เลือก หรือเรียงข้อมูล ปิดท้ายด้วย method ที่อ่านหรือเปลี่ยนข้อมูล:
 
 ```php
-use App\Core\Database;
-use App\Core\Model;
-
-Model::setConnection(Database::getInstance());
-```
-
-หากยังไม่ได้ตั้ง connection หรือ Model ไม่มี `$table` จะเกิด `RuntimeException`
-
-## 3. อ่านข้อมูล
-
-`get()` คืนค่าเป็น array ของแถว และ `first()` / `find()` คืนค่าเป็น array ของแถวหรือ `null` ไม่ได้คืน Model object  
-แนวทางมาตรฐานของโปรเจกต์: เริ่มจาก `Model::query()` แล้ว chain ต่อ
-
-```php
-$users = User::query()->get();
-$admins = User::query()->where('role', '=', 'admin')->get();
-$firstAdmin = User::query()->where('role', '=', 'admin')->first();
-$user = User::find(1); // ใช้ค่า $primaryKey ของ Model
-```
-
-การกรองเพิ่มเติม:
-
-```php
-$users = User::whereIn('status', ['active', 'pending'])->get();
-$users = User::query()->whereNull('verified_at')->get();
-$users = User::query()->whereNotNull('email')->get();
-$users = User::query()->whereRaw('score > ? AND status = ?', [80, 'active'])->get();
-$users = User::query()->where('status', '=', 'active')
-    ->where('role', '=', 'member')
+$files = Files::where('owner_id', '=', $ownerId)
+    ->where('folder_id', '=', $folderId)
     ->orderBy('name')
-    ->limit(20)
     ->get();
 ```
 
-`whereIn($column, [])` สร้างเงื่อนไขที่ไม่ตรงกับแถวใด (`0 = 1`)
+ทุก method ในช่วงก่อน `get()` เป็นการต่อเงื่อนไขกับ query เดิม ส่วน `get()` เป็นจุดที่อ่านข้อมูลและคืนผลลัพธ์ ตัวอย่างรูปแบบเดียวกันนี้ใช้กับ `first()`, `paginate()`, aggregate, `update()` และการลบ
 
-เมื่อเปิด `$softDeletes` อย่าใช้ `orWhere()` ระดับบนสุด หากต้องรับประกันว่าแถวที่ถูกลบจะไม่ถูกคืนมา เพราะ SQL precedence อาจทำให้ OR ข้ามเงื่อนไข `deleted_at IS NULL` ได้ และ nested closure ที่ใช้จัดกลุ่มเงื่อนไขยังมีข้อจำกัดตามหมายเหตุด้านล่าง
-
-> **ข้อจำกัดปัจจุบัน:** อย่าใช้ closure แบบ nested เช่น `User::where(function ($q) { ... })` กับ Model ในขณะนี้ เส้นทางสร้าง nested builder ไม่เข้ากันกับ constructor ของ `ModelQueryBuilder` และอาจเกิด `TypeError` ส่วน `User::orWhere()` รับชื่อคอลัมน์และ operator/value ไม่รับ closure
-
-## 4. เพิ่มและแก้ไขข้อมูล
-
-### Create
+ใช้ `Model::query()` เมื่อต้องการเริ่มจาก query เปล่าแล้วค่อยต่อเงื่อนไข:
 
 ```php
-$id = User::create([
-    'name' => 'John',
-    'email' => 'john@example.com',
-    'password' => $passwordHash,
-]);
-```
-
-### Update
-
-```php
-$affectedRows = User::query()->where('id', '=', $id)->update([
-    'name' => 'John Smith',
-]);
-```
-
-`create()` คืนค่า ID จากฐานข้อมูล (หรือ `0` หากไม่ได้ ID) และ `update()` คืนจำนวนแถวที่ได้รับผลกระทบ ทั้งสองเมธอดกรองข้อมูลตาม `$fillable` / `$guarded` ค่า timestamp ที่ส่งมาเองจะไม่ถูกแทนที่ ส่วน `update()` เพิ่ม `updated_at` หากไม่ได้ระบุและเปิด `$timestamps`
-
-## 5. ลบ กู้คืน และอ่านข้อมูลที่ถูกลบ
-
-เมื่อเปิด `$softDeletes`:
-
-### Soft delete
-
-```php
-User::where('id', '=', $id)->delete();
-```
-
-### อ่านข้อมูลปกติและข้อมูลที่ถูกลบ
-
-```php
-$activeUsers = User::query()->get();
-$allUsers = User::withTrashed()->get();
-$deletedUsers = User::onlyTrashed()->get();
-```
-
-### Restore and force delete
-
-```php
-User::onlyTrashed()->where('id', '=', $id)->restore();
-User::withTrashed()->where('id', '=', $id)->forceDelete();
-```
-
-`restore()` ตั้ง `deleted_at` เป็น `NULL`; `forceDelete()` ลบแถวจริง ส่วน `delete()` ของ Model ที่ไม่ได้เปิด soft delete จะลบแถวจริง ทั้ง `restore()` และการลบแบบ soft delete จะตั้ง `updated_at` ด้วย
-
-## 6. QueryBuilder API
-
-`Model::query()` คืน `ModelQueryBuilder` ซึ่งสืบทอดเมธอด query จาก `QueryBuilder` และเพิ่มการกรอง soft delete รวมถึงการเตรียมข้อมูล mass assignment/timestamps เมธอดที่ใช้ได้ประกอบด้วย:
-
-- เลือกและอ่าน: `select()`, `get()`, `first()`, `find()`
-- เงื่อนไข: `where()`, `orWhere()`, `whereIn()`, `whereNull()`, `whereNotNull()`
-- SQL เฉพาะจุด: `whereRaw()` (พร้อม bindings)
-- join: `join()`, `leftJoin()`, `rightJoin()`
-- จัดกลุ่มและเรียง: `groupBy()`, `having()`, `orHaving()`, `orderBy()`
-- จำกัดผลลัพธ์: `distinct()`, `limit()`, `offset()`, `paginate()`
-- aggregate: `count()`, `sum()`, `avg()`, `min()`, `max()`
-- เขียนข้อมูล: `insert()`, `insertGetId()`, `update()`, `delete()`
-- transaction: `beginTransaction()`, `commit()`, `rollback()`
-- อื่น ๆ: `toSql()`, `clear()`, `setLoggingEnabled()`
-
-ตัวอย่าง:
-
-```php
-$users = User::select(['id', 'name'])
-    ->where('status', '=', 'active')
-    ->orderBy('name', 'DESC')
-    ->limit(10)
-    ->offset(20)
+$files = Files::query()
+    ->where('owner_id', '=', $ownerId)
+    ->whereNull('folder_id')
+    ->orderBy('name')
     ->get();
+```
 
-$usersWithProfiles = User::query()
-    ->select(['users.id', 'users.name', 'profiles.bio'])
-    ->leftJoin('profiles', 'users.id', '=', 'profiles.user_id')
-    ->where('users.status', '=', 'active')
+ใช้ `query()` เมื่อเงื่อนไขบางส่วนขึ้นอยู่กับ input หรือสถานการณ์ เช่น ตัวกรองค้นหาที่ผู้ใช้อาจเว้นว่างไว้; เริ่มจาก builder แล้วเพิ่มเฉพาะเงื่อนไขที่ต้องใช้ หากรู้เงื่อนไขแรกอยู่แล้ว ใช้ static shortcut อย่าง `Files::where(...)` ได้เลย ทั้งสองแบบ chain ต่อได้เหมือนกัน
+
+```php
+$query = Files::query()->where('owner_id', '=', $ownerId);
+
+if ($folderId === null) {
+    $query->whereNull('folder_id');
+} else {
+    $query->where('folder_id', '=', $folderId);
+}
+
+if ($keyword !== '') {
+    $query->where('name', 'LIKE', '%' . $keyword . '%');
+}
+
+$files = $query->orderBy('name')->get();
+```
+
+## 1. เริ่มค้นหาและกรองข้อมูล
+
+เมธอดเริ่ม query คืน builder เพื่อให้ต่อ method ในกลุ่มอื่นได้
+
+- `query()` เริ่ม query เปล่า
+- `where($column, $operator, $value)` กรองตามค่า เช่น `where('owner_id', '=', $ownerId)`; เขียนแบบย่อ `where('owner_id', $ownerId)` ได้เช่นกัน
+- `orWhere($column, $operator, $value)` เพิ่มเงื่อนไข OR
+- `whereIn($column, $values)` เลือกแถวที่ค่าคอลัมน์อยู่ในรายการ; ถ้ารายการว่างจะไม่พบแถว
+- `whereNull($column)` และ `whereNotNull($column)` เลือกแถวที่คอลัมน์เป็นหรือไม่เป็น `NULL`
+- `whereRaw($sql, $bindings)` ใช้เงื่อนไข SQL ที่รูปแบบปกติไม่รองรับ โดยส่งค่าผ่าน bindings แยกจาก SQL
+- `find($id)` บน Model ค้นหาแถวด้วย primary key และคืนแถวหรือ `null`
+
+ตัวอย่างกรองข้อมูลโดยคำนึงถึงเจ้าของไฟล์:
+
+```php
+$file = Files::where('id', '=', $fileId)
+    ->where('owner_id', '=', $ownerId)
+    ->first();
+```
+
+`find()` ของ Model ใช้ primary key ของ Model ส่วน `find()` ที่ต่อจาก `query()` ใช้คอลัมน์ `id`. หากต้องค้นหาด้วยเงื่อนไขอื่น ให้ใช้ `where(...)->first()`.
+
+ไม่รองรับการจัดกลุ่มเงื่อนไขด้วย nested closure เช่น `where(function (...) { ... })` บน Model query. เมื่อ Model ใช้ soft delete ให้ระวัง `orWhere()` ระดับบนสุด เพราะ OR อาจทำให้แถวที่ถูกลบแบบ soft delete ปรากฏในผลลัพธ์ได้
+
+## 2. เลือกคอลัมน์และจัดรูปแบบผลลัพธ์
+
+method กลุ่มนี้ต่อกับ query ก่อนเรียก method อ่านข้อมูล:
+
+- `select($columns)` ระบุคอลัมน์ที่ต้องการ เช่น `select(['id', 'name'])`
+- `distinct()` เลือกแถวที่ไม่ซ้ำ
+- `join()`, `leftJoin()` และ `rightJoin()` เชื่อมข้อมูลจากอีกตาราง โดยรับชื่อตาราง คอลัมน์แรก operator และคอลัมน์ที่สอง
+- `groupBy($columns)` จัดกลุ่มแถว
+- `having($column, $operator, $value)` และ `orHaving(...)` กรองผลหลังจัดกลุ่ม
+
+ตัวอย่างเลือกบางคอลัมน์และเรียงตามชื่อ:
+
+```php
+$files = Files::select(['id', 'name', 'size'])
+    ->where('owner_id', '=', $ownerId)
+    ->orderBy('name')
     ->get();
+```
 
-$stats = User::query()->where('status', '=', 'active')->count();
+## 3. เรียงและจำกัดจำนวน
 
-$page = User::query()
-    ->where('status', '=', 'active')
-    ->orderBy('id', 'ASC')
+- `orderBy($column, $direction)` เรียงข้อมูล; ทิศทางเป็น `ASC` หรือ `DESC` และค่าเริ่มต้นคือ `ASC`
+- `limit($number)` จำกัดจำนวนแถว
+- `offset($number)` ข้ามแถวแรกตามจำนวนที่ระบุ
+- `paginate($perPage, $page)` อ่านข้อมูลเป็นหน้า พร้อมข้อมูลประกอบสำหรับแบ่งหน้า
+
+```php
+$page = Files::where('owner_id', '=', $ownerId)
+    ->orderBy('name')
     ->paginate(20, 1);
 ```
 
-เมธอดบางตัวมี static shortcut บน Model เพื่อ backward compatibility แต่แนวทางหลักให้ใช้ `Model::query()` หรือ `Model::withTrashed()` เป็นจุดเริ่มต้นเสมอ เพื่อให้รูปแบบ query สอดคล้องกันทั้งโปรเจกต์
+`paginate()` คืน array รูปแบบ `['data' => [...], 'meta' => [...]]`; ใน `meta` มี `total`, `per_page`, `current_page`, `last_page`, `from` และ `to`.
 
-`Model::find()` ใช้ `$primaryKey` ที่กำหนดใน Model ส่วน `find()` ของ `QueryBuilder` ทั่วไปใช้คอลัมน์ `id`
+## ใช้ `query()` ทำ CRUD
 
-`QueryBuilder` ใช้เดี่ยวได้โดยส่ง `Database` และชื่อตารางให้ constructor แต่จะไม่มีการกรอง soft delete หรือเตรียมข้อมูลของ Model:
+`Files::query()` หรือ `Folders::query()` เริ่ม builder สำหรับ Model นั้น เมธอดที่ใช้กรองจะ chain ต่อกัน แล้วปิดท้ายด้วยเมธอด CRUD ซึ่งคืนผลลัพธ์ของการทำงาน ไม่ใช่ builder
+
+### Create: เพิ่มข้อมูล
+
+เมธอดที่ใช้:
+
+- `insert($data)` เพิ่มข้อมูลและคืน `bool` เพื่อบอกว่าสำเร็จหรือไม่
+- `insertGetId($data)` เพิ่มข้อมูลและคืน ID (คืน `0` หากไม่มี ID)
+
+เมื่อฐานข้อมูล insert ไม่สำเร็จ `insert()`, `insertGetId()` และ `Model::create()`
+จะส่ง exception ต่อ ไม่คืน `false` หรือ `0` แทนข้อผิดพลาดอีกต่อไป ผู้เรียกเดิมที่
+ตรวจสอบค่าเหล่านั้นเพื่อจับ database error ควรปรับไปใช้ `try/catch` ตามความเหมาะสม
+ส่วนข้อมูลว่างยังคงทำให้ `insert()` คืน `false` และ `insertGetId()` คืน `0`
 
 ```php
-use App\Core\Database;
-use App\Core\QueryBuilder;
-
-$query = new QueryBuilder(Database::getInstance(), 'users');
-$users = $query->where('status', '=', 'active')->get();
+$folderId = Folders::query()->insertGetId([
+    'name' => 'Reports',
+    'owner_id' => $ownerId,
+    'parent_id' => $parentFolderId,
+]);
 ```
 
-## 7. ความปลอดภัยและข้อควรระวัง
+ทั้งสองเมธอดใช้การกรองฟิลด์และ timestamps ของ Model เช่นเดียวกับ `create($data)` ซึ่งเป็น static method ของ Model ไม่ใช่เมธอดบน query builder
 
-- ค่าข้อมูลในเงื่อนไขและข้อมูลที่เพิ่ม/แก้ไขใช้ named bindings; อย่าต่อค่าจากผู้ใช้เข้า SQL เอง
-- ชื่อตารางและคอลัมน์ถูกครอบด้วย backticks แต่ **operator** ใน `where`, `join` และ `having` ถูกนำไปต่อใน SQL โดยตรง จึงต้องใช้ operator ที่กำหนดไว้ในโค้ด ไม่รับจาก input โดยตรง
-- `RawExpression` ใช้แทรก SQL ดิบ ควรใช้เฉพาะ expression ที่ผู้พัฒนากำหนดและเชื่อถือได้
-- `rightJoin()` บน SQLite จะถูกแปลงเป็น `LEFT JOIN` โดยสลับตารางต้นทางให้อัตโนมัติ เพื่อให้ chain ใช้ได้ข้าม MySQL/SQLite โดยไม่ต้องแก้โค้ดเรียกใช้
-- `QueryBuilder::update()` และ `delete()` ปฏิเสธคำสั่งเมื่อไม่มี `WHERE` ใน SQL แต่ Model ที่เปิด soft delete มีเงื่อนไข `deleted_at IS NULL` เพิ่มให้อัตโนมัติ เงื่อนไขนี้อาจทำให้คำสั่งที่ไม่ได้ระบุ ID ไปแก้ไข ลบแบบ soft delete หรือลบจริงหลายแถวได้
-- ระบุเงื่อนไขที่เจาะจงเองทุกครั้งก่อน `update()`, `delete()`, `restore()` หรือ `forceDelete()` อย่าพึ่งพาเงื่อนไข soft delete เป็นตัวจำกัดแถว
-- `withTrashed()` เอาเงื่อนไข soft delete ออก ส่วน `onlyTrashed()` เลือกเฉพาะแถวที่ `deleted_at` ไม่เป็น `NULL`
+### Read: อ่านข้อมูล
 
-## 8. ขอบเขตการทำงาน
+เมธอดที่ใช้ประกอบ query:
 
-- `Model` เป็น facade แบบ static สำหรับสร้าง `ModelQueryBuilder`; query แต่ละครั้งได้ builder ใหม่
-- `ModelQueryBuilder` เพิ่ม mass assignment, timestamps และ soft delete ให้กับ `QueryBuilder`
-- `QueryBuilder` สร้างและรันคำสั่ง SQL แบบ chain โดยคืนข้อมูลเป็น array
+- เลือกและกรอง: `select()`, `where()`, `orWhere()`, `whereIn()`, `whereNull()`, `whereNotNull()`, `whereRaw()`
+- เชื่อมและจัดกลุ่ม: `join()`, `leftJoin()`, `rightJoin()`, `groupBy()`, `having()`, `orHaving()`, `distinct()`
+- เรียงและจำกัด: `orderBy()`, `limit()`, `offset()`
+
+เมธอดที่ใช้ดึงผลลัพธ์:
+
+- `get()` คืนรายการแถวเป็น array
+- `first()` คืนแถวแรกหรือ `null`
+- `find($id)` คืนแถวที่มี `id` ตรงกับค่า หรือ `null`
+- `paginate($perPage, $page)` คืน `data` พร้อม `meta`
+- `count()`, `sum()`, `avg()`, `min()`, `max()` คืนค่าที่คำนวณจากแถวที่กรองไว้
+
+```php
+$files = Files::query()
+    ->select(['id', 'name', 'size'])
+    ->where('owner_id', '=', $ownerId)
+    ->where('folder_id', '=', $folderId)
+    ->orderBy('name')
+    ->get();
+
+$fileCount = Files::query()
+    ->where('owner_id', '=', $ownerId)
+    ->count();
+```
+
+`find()` บน builder ใช้คอลัมน์ `id`; หากต้องค้นด้วย primary key ชื่ออื่น ให้ใช้ `where($column, '=', $id)->first()`. `find()` ที่เรียกโดยตรงบน Model ใช้ primary key ที่ Model กำหนด
+
+### Update: แก้ไขข้อมูล
+
+ใช้เมธอดกรอง เช่น `where()`, `whereIn()` หรือ `whereNull()` ก่อน `update($data)`. `update()` คืนจำนวนแถวที่เปลี่ยน และใช้การกรองฟิลด์กับ timestamps ของ Model
+
+```php
+$updatedRows = Folders::query()
+    ->where('id', '=', $folderId)
+    ->where('owner_id', '=', $ownerId)
+    ->update(['name' => 'Annual Reports']);
+```
+
+### Delete: ลบข้อมูล
+
+เมธอดที่ใช้:
+
+- `delete()` ลบแถวที่ตรงเงื่อนไข; ถ้า Model เปิด soft delete จะทำเครื่องหมายใน `deleted_at` แทนการลบจริง
+- `withTrashed()` ปรับ query ให้รวมแถวที่ soft delete แล้ว
+- `onlyTrashed()` ปรับ query ให้เลือกเฉพาะแถวที่ soft delete แล้ว
+- `restore()` คืนสถานะแถวที่เลือกไว้ และคืนจำนวนแถวที่เปลี่ยน
+- `forceDelete()` ลบแถวจริงและคืนจำนวนแถวที่ลบ
+
+เมื่อฐานข้อมูลลบไม่สำเร็จ `delete()` และ `forceDelete()` จะส่ง exception ต่อแทนการคืน
+`0`; ค่า `0` หมายถึงไม่มีแถวที่ตรงเงื่อนไข การเปลี่ยนแปลงนี้อาจกระทบโค้ดเดิมที่ใช้
+`0` ตรวจสอบทั้งกรณีล้มเหลวและไม่พบข้อมูล
+
+```php
+$deletedRows = Files::query()
+    ->where('id', '=', $fileId)
+    ->where('owner_id', '=', $ownerId)
+    ->delete();
+
+$restoredRows = Files::query()
+    ->onlyTrashed()
+    ->where('id', '=', $fileId)
+    ->where('owner_id', '=', $ownerId)
+    ->restore();
+
+$permanentlyDeletedRows = Files::query()
+    ->withTrashed()
+    ->where('id', '=', $fileId)
+    ->where('owner_id', '=', $ownerId)
+    ->forceDelete();
+```
+
+ใส่เงื่อนไขที่เจาะจงก่อน `update()`, `delete()`, `restore()` หรือ `forceDelete()` ทุกครั้ง อย่าพึ่งพาเงื่อนไข soft delete อัตโนมัติเป็นตัวจำกัดแถว `restore()` และ soft delete จะอัปเดต `updated_at` ด้วยเมื่อ Model ใช้ timestamps
+
+## ใช้ SQL ดิบใน Model query
+
+Model ไม่มีเมธอดสำหรับส่งคำสั่ง SQL เต็ม ๆ โดยตรง แต่มีช่องทางสำหรับ SQL ดิบในส่วนที่จำเป็น:
+
+- `whereRaw($sql, $bindings)` เพิ่มเงื่อนไข SQL ใน `WHERE` และยัง bind ค่าข้อมูลแยกจาก SQL ได้
+- `RawExpression` ใช้ใส่ expression SQL ในตำแหน่งที่รองรับ เช่น คอลัมน์ `select()`, argument ของ aggregate (`sum()`, `avg()`, `min()`, `max()`) และค่าของ `insert()` / `update()`
+
+`RawExpression` คือ object ที่ห่อข้อความ SQL เพื่อระบุให้ query builder นำข้อความนั้นไปใช้เป็น expression ตามเดิม แทนการ escape เป็นชื่อคอลัมน์หรือ bind เป็นค่าข้อมูลทั่วไป ตัวมันเองไม่ได้รัน query ใช้เมื่อต้องการให้ฐานข้อมูลคำนวณหรือประมวลผล เช่น เรียก SQL function, สร้างคอลัมน์คำนวณในผลลัพธ์ หรือใช้ expression เป็นค่าตอนเพิ่ม/แก้ไขข้อมูล
+
+ตัวอย่าง `whereRaw()` โดยใช้ `?` เป็น placeholder:
+
+```php
+$files = Files::query()
+    ->whereRaw('size >= ? AND owner_id = ?', [$minSize, $ownerId])
+    ->get();
+```
+
+สามารถส่ง named bindings ได้เช่นกัน:
+
+```php
+$files = Files::query()
+    ->whereRaw('size >= :min_size', ['min_size' => $minSize])
+    ->get();
+```
+
+ตัวอย่างใช้ `RawExpression` ในรายการคอลัมน์ที่เลือก:
+
+```php
+use App\Core\RawExpression;
+
+$files = Files::query()
+    ->select([
+        'id',
+        'name',
+        new RawExpression('LOWER(name) AS normalized_name'),
+    ])
+    ->where('owner_id', '=', $ownerId)
+    ->get();
+```
+
+`RawExpression` จะถูกนำไปใช้เป็น SQL ตามที่ส่งเข้าไป และไม่มี bindings แยกสำหรับ expression นั้น ใช้เฉพาะ SQL ที่ผู้พัฒนาเป็นผู้กำหนด ห้ามนำ input จากผู้ใช้มาต่อใน `whereRaw()` หรือ `RawExpression`; ให้ส่งค่าผ่าน `$bindings` ใน `whereRaw()` แทน นอกจากนี้ คอลัมน์ใน `insert()` และ `update()` ยังต้องผ่านฟิลด์ที่ Model อนุญาตด้วย
+
+## ข้อควรระวัง
+
+- ค่าที่ใช้ใน `where()` และข้อมูลที่บันทึกจะถูก bind แยกจาก SQL; อย่าต่อค่าจากผู้ใช้เข้า SQL
+- ใช้ operator ที่กำหนดไว้ในโค้ด เช่น `=`, `>`, `LIKE`; อย่ารับ operator จาก input
+- SQL ดิบและ `RawExpression` ควรใช้เฉพาะเมื่อ method ปกติไม่เพียงพอ
+- เงื่อนไขที่กำหนดเองต้องเป็นตัวจำกัดแถวของคำสั่งเปลี่ยนแปลง อย่าพึ่งพาเงื่อนไข soft delete อัตโนมัติ

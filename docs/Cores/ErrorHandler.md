@@ -4,6 +4,47 @@
 
 - ถ้า URL ขึ้นต้นด้วย `/api` → ส่งกลับเป็น JSON
 - ถ้าไม่ใช่ → ส่งกลับเป็น HTML View
+- หน้าเว็บ error ใช้ธีมเดียวกัน และแสดงข้อความที่ระบุโดย escape HTML
+- สำหรับ error 500 ข้อความรายละเอียดจะแสดงเฉพาะเมื่อเปิด debug ใน environment ที่ไม่ใช่ production
+
+ไฟล์ใน `app/Views/errors` เป็น PHP template แบบ standalone ซึ่งรับตัวแปรจาก
+`ErrorHandler` หรือ maintenance middleware และระบุชนิดตัวแปรด้วย `@var` เช่นเดียวกับ
+view อื่นใน framework โดยตั้งใจไม่ใช้ `View` หรือ `$this` เพื่อให้แสดง error ได้แม้
+บริการที่ใช้สร้าง `View` เช่น logger มีปัญหา
+
+## ข้อผิดพลาดที่ไม่ได้จับ
+
+Web entry point ลงทะเบียน handler หลังโหลด autoloader และก่อน session, config และฐานข้อมูล
+เมื่อเกิด exception หรือ fatal error ที่จัดการได้ จะบันทึก event `application.exception`
+หรือ `application.fatal` พร้อมชนิด ข้อความ ไฟล์ และบรรทัด จากนั้นส่ง HTTP 500
+ใน development ที่เปิด `APP_DEBUG=true` หน้าเว็บจะแสดงประเภท ข้อความ ไฟล์ และบรรทัด
+โดยไม่มี stack trace ส่วน production จะส่ง body
+ว่างสำหรับเว็บ และ JSON ข้อความทั่วไปสำหรับ API โดยไม่เปิดเผยรายละเอียด
+การเรียก `response(500, $message)` หรือ `serverError($message)` โดยตรงจะบันทึก
+`application.error_response` และใช้กฎ production เดียวกัน
+
+ใน production warning, notice และ deprecation ที่เปิดรายงานจะบันทึกเป็น
+`application.warning` แล้วทำงานต่อ; `E_USER_ERROR` และ `E_RECOVERABLE_ERROR`
+จะหยุดทำงาน ส่วน development เปลี่ยน warning ที่รายงานเป็น exception
+error ที่ถูก suppress ด้วย `@` หรือถูกปิดใน `error_reporting` จะไม่ถูกจัดการ
+
+ตรวจ log ที่ `storage/logs/` และใช้ request ID เชื่อมโยงกับ request ที่เกี่ยวข้อง
+หาก logger ใช้ไม่ได้หรือถูกปิด จะใช้ PHP/server error log แทน รวมถึงช่วงก่อนโหลด config
+จำกัดสิทธิ์เข้าถึง log และหลีกเลี่ยงใส่ข้อมูลลับในข้อความ exception หรือ URL เพราะ
+ข้อความ error จาก PHP หรือ dependency อาจมีข้อมูลที่ระบบ redaction ระบุไม่ได้
+ข้อผิดพลาดก่อน autoloader หรือ process ถูกระบบปฏิบัติการหยุด อาจไม่ผ่าน handler นี้
+
+หากไม่พบ autoloader หรือ `.env` ระบบบันทึกสาเหตุลง PHP error log และตอบ 500
+เป็น body ว่างสำหรับเว็บหรือ JSON ทั่วไปสำหรับ API โดยจะแสดงคำแนะนำสำหรับเว็บเฉพาะ
+เมื่อกำหนด `APP_ENV=development` และ `APP_DEBUG=true` ใน environment ของ process
+ก่อนเริ่มแอป การตอบกลับช่วง bootstrap มี security headers พื้นฐาน แต่ยังไม่ส่ง CORS
+headers หาก CORS middleware ยังไม่ได้ทำงาน เพื่อไม่อนุญาต origin โดยไม่ตรวจ config
+
+เมื่อเกิด unhandled exception จะไม่เรียก middleware `after()` ที่เหลือ หากต้อง cleanup
+ทรัพยากรให้ใช้ `finally` ในโค้ดที่เป็นเจ้าของทรัพยากรเอง และใช้ `application.exception`
+หรือ `application.fatal` แทน `request.completed` เพื่อตรวจสอบคำขอที่ล้มเหลว
+หากมี output buffer ที่ล้างไม่ได้ หรือมีข้อมูลส่งไปแล้ว จะไม่สามารถรับประกันได้ว่า
+response จะไม่มีข้อมูลเดิมปะปนหรือเปลี่ยน status ได้
 
 ---
 
@@ -160,7 +201,7 @@ app/Views/errors/
 | 500  | เซิร์ฟเวอร์ผิดพลาด      |
 | 503  | ปิดปรับปรุงระบบ         |
 
-หากไม่มี View ตามรหัสที่เรียก ระบบจะ fallback ไปใช้ 500.php
+หากไม่มี View ตามรหัสที่เรียก ระบบจะใช้หน้าทั่วไปและคงรหัส HTTP ที่ระบุไว้
 
 ## 7️⃣ แนวทางที่แนะนำ (Best Practice)
 

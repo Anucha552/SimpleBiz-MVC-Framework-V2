@@ -797,7 +797,8 @@ class QueryBuilder
      * ```
      * 
      * @param array $data ข้อมูลที่ต้องการแทรก
-     * @return bool คืนค่าผลลัพธ์เป็น boolean ที่บอกว่าการแทรกข้อมูลสำเร็จหรือไม่
+     * @return bool คืน false เมื่อข้อมูลว่าง หรือ true เมื่อแทรกข้อมูลสำเร็จ
+     * @throws Throwable เมื่อฐานข้อมูลไม่สามารถแทรกข้อมูลได้
      */
     public function insert(array $data): bool
     {
@@ -819,16 +820,13 @@ class QueryBuilder
         }
         $sql = sprintf("INSERT INTO %s (%s) VALUES (%s)", $this->escapeIdentifier($this->table), implode(', ', $escapedCols), implode(', ', $placeholders));
 
-        // validate and execute with logging on error
-        $this->validateSqlBindings($sql);
         try {
+            $this->validateSqlBindings($sql);
             $affected = $this->db->execute($sql, $this->bindings);
-            $ok = $affected !== false && $affected >= 0;
-        } catch (Throwable $e) {
-            $ok = false;
+            return $affected >= 0;
+        } finally {
+            $this->clear();
         }
-        $this->clear();
-        return (bool)$ok;
     }
 
     /**
@@ -840,7 +838,8 @@ class QueryBuilder
      * ```
      * 
      * @param array $data ข้อมูลที่ต้องการแทรก
-     * @return int คืนค่าผลลัพธ์เป็น id ของแถวที่ถูกแทรก หรือ 0 ถ้าไม่สามารถดึงค่า id ได้
+     * @return int คืนค่า id ของแถวที่ถูกแทรก หรือ 0 เมื่อข้อมูลว่างหรือไม่มี ID
+     * @throws Throwable เมื่อฐานข้อมูลไม่สามารถแทรกข้อมูลได้
      */
     public function insertGetId(array $data): int
     {
@@ -957,10 +956,9 @@ class QueryBuilder
 
         try {
             $count = $this->db->execute($sql, $this->bindings);
-        } catch (Throwable $e) {
-            $count = 0;
+        } finally {
+            $this->clear();
         }
-        $this->clear();
         return $count;
     }
 
