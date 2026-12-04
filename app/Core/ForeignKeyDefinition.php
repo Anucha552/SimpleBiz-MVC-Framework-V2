@@ -211,7 +211,7 @@ class ForeignKeyDefinition
      * $sql = $foreignKey->toSql();
      * ```
      * 
-     * @param string|null $table ชื่อตารางเจ้าของ (ถ้าไม่ระบุจะใช้ตารางที่กำหนดในคอนสตรัคเตอร์)
+     * @param string|null $name ชื่อตารางเจ้าของ (ถ้าไม่ระบุจะใช้ตารางที่กำหนดในคอนสตรัคเตอร์)
      * @return string คำสั่ง SQL สำหรับคีย์ต่างประเทศ
      */
     protected function escapeName(string $name): string

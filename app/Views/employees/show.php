@@ -1,9 +1,16 @@
 <?php
 
+/**
+ * show.php
+ *
+ * จุดประสงค์: เป็น View สำหรับแสดงรายละเอียดของพนักงานแต่ละคน โดยจะแสดงข้อมูลเช่น รหัสพนักงาน ชื่อ นามสกุล แผนก เงินเดือน โทรศัพท์ และอีเมล
+ *
+ * @var array $employee ข้อมูลพนักงาน
+ */
+
 use App\Helpers\UrlHelper;
 use App\Helpers\NumberHelper;
 
-$employee = $employee ?? [];
 
 ?>
 

@@ -326,7 +326,9 @@ class Validator
             throw new InvalidArgumentException("Validation rule {$ruleName} does not exist.");
         }
 
-        $result = $this->$method($value, $param);
+        $result = $method === 'validateBetween'
+            ? $this->validateBetween($value, $param)
+            :$this->$method($value, $param);
 
         if (!$result) {
             $this->addError($field, $ruleName, $param);
@@ -686,6 +688,10 @@ class Validator
 
     /**
      * กฎ between: ต้องอยู่ระหว่างค่าที่กำหนด
+     * 
+     * @param mixed $value ค่าของฟิลด์
+     * @param string|null $param ค่าต่ำสุดและสูงสุดคั่นด้วยเครื่องหมายจุลภาค
+     * @return bool true ถ้าค่าอยู่ในช่วงที่กำหนด
      */
     private function validateBetween($value, $param): bool
     {

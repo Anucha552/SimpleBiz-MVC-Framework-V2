@@ -1,10 +1,17 @@
 <?php
 
+/**
+ * form.php
+ *
+ * จุดประสงค์: เป็น View สำหรับแสดงฟอร์มกรอกข้อมูลพนักงาน ใช้สำหรับสร้างและแก้ไขข้อมูลพนักงาน
+ *
+ * @var string $url URL สำหรับส่งข้อมูลฟอร์ม
+ * @var string $submit ข้อความบนปุ่มส่งฟอร์ม
+ * @var array|null $employee ข้อมูลพนักงาน (ใช้เมื่อแก้ไข)
+ */
+
 use App\Helpers\UrlHelper;
 use App\Helpers\FormHelper;
-
-$url = $url ?? 'No Data';
-$submit = $submit ?? 'No Data';
 
 ?>
 <form action="<?= UrlHelper::to($url) ?>" method="post" data-spa-form data-spa-target="#app-content" data-spa-loading="#app-content" data-spa-disabled data-spa-scroll="top">

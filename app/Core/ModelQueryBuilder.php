@@ -187,7 +187,7 @@ class ModelQueryBuilder extends QueryBuilder
      * $allUsers = User::withTrashed()->get(); // ผลลัพธ์: ดึงข้อมูลทั้งหมดรวมถึงข้อมูลที่ถูกลบแบบ soft delete
      * ```
      * 
-     * @return QueryBuilder คืนค่า QueryBuilder ที่ไม่กรองข้อมูลที่ถูกลบแบบ soft delete ออก
+     * @return static คืนค่า QueryBuilder ที่ไม่กรองข้อมูลที่ถูกลบแบบ soft delete ออก
      */
     public function withTrashed(): static
     {
@@ -203,7 +203,7 @@ class ModelQueryBuilder extends QueryBuilder
      * $trashedUsers = User::onlyTrashed()->get(); // ผลลัพธ์: ดึงข้อมูลเฉพาะเรคคอร์ดที่ถูกลบแบบ soft delete
      * ```
      * 
-     * @return QueryBuilder คืนค่า QueryBuilder ที่กรองเฉพาะเรคคอร์ดที่ถูกลบแบบ soft delete ออก
+     * @return static คืนค่า QueryBuilder ที่กรองเฉพาะเรคคอร์ดที่ถูกลบแบบ soft delete ออก
      */
     public function onlyTrashed(): static
     {

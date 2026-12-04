@@ -65,7 +65,7 @@ class Controller
      * @param string $view กำหนดชื่อวิวที่จะโหลด
      * @param array $data กำหนดข้อมูลที่จะส่งไปยังวิว
      * @param string|null $layout กำหนดชื่อเลย์เอาต์ที่จะใช้ (ถ้ามี)
-     * @param int|null $statusCode กำหนดรหัสสถานะ HTTP ของการตอบกลับ (เริ่มต้นที่ 200)
+     * @param int $statusCode กำหนดรหัสสถานะ HTTP ของการตอบกลับ (เริ่มต้นที่ 200)
      * @return Response คืนค่า Response ที่มีเนื้อหาเป็นวิว HTML
      */
     protected function responseView(string $view, array $data = [], ?string $layout = null,int $statusCode = 200): Response {
@@ -292,7 +292,7 @@ class Controller
      * $user = $this->currentUser();
      * ```
      * 
-     * @return User|null คืนค่าข้อมูลผู้ใช้ที่ยืนยันตัวตน หรือ null ถ้าไม่มีผู้ใช้ที่ยืนยันตัวตน
+     * @return array|null คืนค่าข้อมูลผู้ใช้ที่ยืนยันตัวตน หรือ null ถ้าไม่มีผู้ใช้ที่ยืนยันตัวตน
      */
     protected function currentUser()
     {
@@ -377,7 +377,7 @@ class Controller
      * ```
      * 
      * @param string|null $key กำหนดชื่อของไฟล์อัปโหลดที่ต้องการดึง หรือ null เพื่อดึงทั้งหมด
-     * @return UploadedFile|array|null คืนค่า UploadedFile หรืออาร์เรย์ของ UploadedFile ที่ดึงมา หรือ null ถ้าไม่มีไฟล์อัปโหลดที่ตรงกับชื่อที่ระบุ
+     * @return mixed คืนค่าข้อมูลไฟล์อัปโหลดจากคำขอ หรือ null ถ้าไม่มีไฟล์อัปโหลดที่ตรงกับชื่อที่ระบุ
      */
     protected function file(?string $key = null)
     {

@@ -69,7 +69,7 @@ class View
      *
      * @param string $path ตำแหน่งไดเรกทอรีของ View
      * @return void
-     * @throws \\InvalidArgumentException เมื่อไม่พบหรือไม่สามารถแปลง path เป็น absolute path ได้
+     * @throws \InvalidArgumentException เมื่อไม่พบหรือไม่สามารถแปลง path เป็น absolute path ได้
      */
     public static function setBasePath(string $path): void
     {
@@ -356,7 +356,7 @@ class View
      * Render View หลักพร้อม Layout และจัดการ Log ระยะเวลาหรือข้อผิดพลาดระหว่างทำงาน
      *
      * @return string HTML ที่ Render เสร็จสมบูรณ์
-     * @throws \\Throwable ส่งต่อข้อผิดพลาดที่เกิดขึ้นระหว่างการ Render
+     * @throws \Throwable ส่งต่อข้อผิดพลาดที่เกิดขึ้นระหว่างการ Render
      */
     public function render(): string
     {
@@ -409,7 +409,7 @@ class View
      * @param string $content HTML จาก View หรือ Layout ก่อนหน้า
      * @param array $data ข้อมูลที่ส่งให้ Layout
      * @return string HTML หลังจากผ่าน Layout ทั้งหมด
-     * @throws \\RuntimeException เมื่อซ้อน Layout เกินจำนวนที่กำหนด
+     * @throws \RuntimeException เมื่อซ้อน Layout เกินจำนวนที่กำหนด
      */
     private function renderLayoutChain(string $content, array $data): string
     {
@@ -445,7 +445,7 @@ class View
      * @param array $data ข้อมูลที่ส่งให้ไฟล์ View
      * @param string $type ประเภทไฟล์ที่ใช้ประกอบข้อความแจ้งข้อผิดพลาด
      * @return string HTML ที่ได้จากไฟล์ View
-     * @throws \\RuntimeException เมื่อ Base Path ไม่ถูกต้องหรือไม่พบไฟล์ View
+     * @throws \RuntimeException เมื่อ Base Path ไม่ถูกต้องหรือไม่พบไฟล์ View
      */
     private function renderViewFile(string $view, array $data, string $type = 'View'): string
     {
@@ -480,7 +480,7 @@ class View
      * @param string $file Absolute path ของไฟล์ PHP ที่ต้องการ Render
      * @param array $data ข้อมูลที่จะส่งเข้าไฟล์ผ่านตัวแปร
      * @return string HTML ที่ไฟล์สร้างขึ้น
-     * @throws \\Throwable ส่งต่อข้อผิดพลาดที่เกิดขึ้นภายในไฟล์
+     * @throws \Throwable ส่งต่อข้อผิดพลาดที่เกิดขึ้นภายในไฟล์
      */
     private function renderFile(string $file, array $data): string
     {
@@ -524,7 +524,7 @@ class View
      * @param string $name ชื่อ Template หรือ Layout ที่รับเข้ามา
      * @param bool $isLayout ระบุว่าเป็นชื่อ Layout หรือไม่
      * @return string ชื่อ Template ในรูปแบบ path ที่ใช้ค้นหาไฟล์ได้
-     * @throws \\InvalidArgumentException เมื่อชื่อ Template มีรูปแบบ Path ที่ไม่ปลอดภัย
+     * @throws \InvalidArgumentException เมื่อชื่อ Template มีรูปแบบ Path ที่ไม่ปลอดภัย
      */
     private static function normalizeTemplateName(string $name, bool $isLayout = false): string
     {
@@ -553,7 +553,7 @@ class View
      *
      * @param string $message รายละเอียดข้อผิดพลาด
      * @return void
-     * @throws \\RuntimeException เมื่อเกิดข้อผิดพลาดในการทำงานของ View
+     * @throws \RuntimeException เมื่อเกิดข้อผิดพลาดในการทำงานของ View
      */
     private function handleError(string $message): void
     {
