@@ -124,7 +124,7 @@ document.addEventListener('spa:after-render', function (event) {
 การเปลี่ยนหน้าหลัก การเปลี่ยนหน้าหลักหมายถึง navigation ด้วยลิงก์ `data-spa`,
 `SimpleBiz.router.navigate()` หรือ Back/Forward ที่ใช้ target เริ่มต้นและ swap แบบ
 `innerHTML`/`outerHTML` โดยการส่งฟอร์ม, `data-spa-load` และ `router.load()` ไม่ส่ง
-metadata เพื่อไม่ให้ส่วนย่อยเปลี่ยนสถานะหน้าหลัก หาก metadata ผิดรูปแบบหรือมี
+`pageMeta` เพื่อไม่ให้ส่วนย่อยเปลี่ยนสถานะหน้าหลัก หาก metadata ผิดรูปแบบหรือมี
 หลาย marker การเปลี่ยนหน้าจะล้มเหลวก่อน swap และแจ้ง `spa:error`
 
 ### อัปเดตข้อความและ class โดยไม่เขียน JavaScript
@@ -146,23 +146,29 @@ metadata เพื่อไม่ให้ส่วนย่อยเปลี�
 เมื่อค่าตรงกัน class ที่ใช้สามารถตั้งชื่อและเขียน CSS เองได้
 
 - `data-spa-text` ระบุ key สำหรับข้อความ ใช้ `textContent` ไม่แปลเป็น HTML
-- `data-spa-key` และ `data-spa-equals` ระบุ key และค่าที่จะเปรียบเทียบ
+- `data-spa-key` และ `data-spa-equals` ระบุ key และค่าที่จะเปรียบเทียบเท่านั้น
 - `data-spa-class` ระบุ class หนึ่งชื่อบน element นั้น
 - `data-spa-aria-current` เป็นตัวเลือกสำหรับสถานะลิงก์หน้าปัจจุบัน
+- การใส่แค่ `data-spa-key` กับ `data-spa-equals` จะยังไม่เปลี่ยนข้อความหรือหน้าตา
+  ต้องเพิ่ม `data-spa-class` เพื่อ toggle class หรือใช้ `data-spa-text` กับ element
+  ที่ต้องการให้เปลี่ยนข้อความ
 - key ใช้เฉพาะระดับบนสุด; string, number, boolean เปรียบเทียบเป็นข้อความ ส่วน null เป็นข้อความว่าง
   หากไม่มี key จะคงค่าเดิม; object/array หรือชื่อ class ไม่ถูกต้องจะข้าม binding และแจ้งเตือนใน console
 - `data-spa-text` แทนข้อความ **และลูกทั้งหมด** ของ element นั้น จึงไม่ควรใช้กับ element ที่มีปุ่มหรือ markup ที่ต้องเก็บไว้
-- กำหนดสถานะเริ่มต้นด้วย PHP/HTML สำหรับการโหลดหน้าแบบปกติ เพราะ binding ทำงานหลัง SPA navigation เท่านั้น
+- กำหนดสถานะเริ่มต้นด้วย PHP/HTML สำหรับการโหลดหน้าแบบปกติ
 - `data-spa-title` ยังคงทำงานตามเดิมและต้องระบุแยกต่างหาก
 
 `spa:after-bind` เกิดหลัง binding และก่อน `spa:after-render` เมื่อมี metadata;
 event ทั้งสองมี `detail.operation` เป็น `navigation`, `partial`, `history` หรือ
 `null` สำหรับ request อื่น เช่น ฟอร์ม ค่า `history` ไม่แยก Back กับ Forward
+เมื่อใช้ `data-spa-bind` กับ partial load metadata จะอยู่ใน `detail.partialMeta`
+โดย `detail.pageMeta` ยังคงเป็น `null`
 
 ## Attribute ที่รองรับ
 
 - `data-spa` — SPA navigation
 - `data-spa-load` — partial load
+- `data-spa-bind` — เลือกขอบเขต binding สำหรับ `data-spa-load`
 - `data-spa-form` — submit form ผ่าน SPA
 - `data-spa-target` — selector เป้าหมายที่ใช้ render
 - `data-spa-replace` — ใช้ `history.replaceState`
@@ -180,6 +186,7 @@ event ทั้งสองมี `detail.operation` เป็น `navigation`, 
 |---|---|---|---|
 | `data-spa` | `<a>` | เปิดโหมด SPA navigation | เปลี่ยนหน้าโดยไม่ reload ทั้งหน้า |
 | `data-spa-load` | `<a>` | เปิดโหมด partial HTML load | โหลดเฉพาะบางส่วนของหน้า โดยไม่เปลี่ยน URL |
+| `data-spa-bind="#selector"` | `<a data-spa-load>` | เลือกขอบเขต binding | bind element แรกที่ตรง selector และลูกของมันจาก metadata ใน response |
 | `data-spa-form` | `<form>` | เปิดโหมด submit ฟอร์มผ่าน SPA | ส่งฟอร์มแบบไม่ reload หน้า |
 | `data-spa-target="#selector"` | link/form | ระบุตำแหน่งเป้าหมาย | บอกว่าจะ render HTML ที่โหลดมาไว้ตรงไหน |
 | `data-spa-replace` | `<a>`, `<form>` | ใช้ replace history | ใช้ `history.replaceState` แทน `pushState` |
@@ -198,6 +205,13 @@ partial load ไม่เลื่อนเป็นค่าเริ่มต�
 Router intercept เฉพาะ `<a>` ที่มี `data-spa` หรือ `data-spa-load`; ไม่ intercept
 button ทั่วไป, ลิงก์ anchor (`#...`), download, ลิงก์ต่าง origin, target แท็บอื่น
 หรือการคลิกร่วมกับ Ctrl/Meta/Shift/Alt ตัว browser จัดการกรณีเหล่านี้ตามปกติ
+
+`data-spa-bind` เป็น opt-in: เมื่อ response มี marker `spaPage()` ใน source
+ระบบ bind เฉพาะขอบเขตที่เลือกหลัง swap; หากไม่มี marker จะไม่ bind
+selector หรือ metadata ผิดจะเกิด `spa:error` ก่อน swap; หากไม่พบขอบเขตหลัง swap
+จะเกิด `spa:error` โดยเนื้อหาอาจถูกเปลี่ยนแล้ว ไม่ใช้กับ form หรือ `router.load()`
+เช่น `<a href="/spa" data-spa-load data-spa-bind="#file-status">โหลด</a>`
+จะอัปเดต binding ภายใน `#file-status` จาก metadata ของ response โดยไม่เปลี่ยน URL
 
 ## JavaScript API
 

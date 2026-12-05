@@ -94,7 +94,7 @@ function harness(fetchImpl) {
     });
     root.initRouter();
     root.initFormHandler();
-    return { root, Form, FormDataMock, fields, meta, target, location, history, listeners, events, window, bindings };
+    return { root, Form, FormDataMock, fields, meta, target, location, history, listeners, events, window, bindings, document };
 }
 
 function setPageMeta(h, values) {
@@ -131,7 +131,8 @@ test('page metadata follows successful navigation and back/forward, not partial 
     assert.equal(h.events.find(event => event.type === 'spa:after-render').detail.operation, 'history');
 
     h.events.length = 0;
-    const partial = { getAttribute: () => '/fragment', hasAttribute: name => name === 'data-spa-load' };
+    const partial = { getAttribute: name => name === 'href' ? '/fragment' : null,
+        hasAttribute: name => name === 'data-spa-load' };
     h.listeners.click({ target: { closest: () => partial }, preventDefault() {}, stopPropagation() {} });
     await tick();
     assert.equal(h.events.find(event => event.type === 'spa:after-render').detail.pageMeta, null);
@@ -221,6 +222,121 @@ test('binding supports scalar values and reports invalid values without breaking
     assert.equal(empty.textContent, '');
     assert.equal(invalid.textContent, 'keep');
     assert.equal(h.target.innerHTML, 'new content');
+});
+
+function bindElement(attrs) {
+    const classes = new Set();
+    return {
+        attrs, textContent: 'old', classes,
+        classList: { toggle(name, active) { active ? classes.add(name) : classes.delete(name); } },
+        getAttribute(name) { return attrs[name] ?? null; },
+        hasAttribute(name) { return Object.hasOwn(attrs, name); },
+        setAttribute(name, value) { attrs[name] = value; },
+        removeAttribute(name) { delete attrs[name]; },
+        matches(selector) {
+            return selector === '[data-spa-text]' ? this.hasAttribute('data-spa-text')
+                : this.hasAttribute('data-spa-key') && this.hasAttribute('data-spa-equals');
+        },
+        querySelectorAll() { return []; }
+    };
+}
+
+test('partial opt-in binds only its scope after a link request without changing history', async () => {
+    const h = harness(async () => response(200));
+    const status = bindElement({ 'data-spa-key': 'hasFiles', 'data-spa-equals': 'true',
+        'data-spa-class': 'has-files', 'data-spa-aria-current': '' });
+    const heading = bindElement({ 'data-spa-text': 'heading' });
+    const outside = bindElement({ 'data-spa-text': 'heading' });
+    status.querySelectorAll = selector => selector === '[data-spa-text]' ? [heading] : [];
+    h.bindings.text = [outside];
+    const query = h.document.querySelector;
+    h.document.querySelector = selector => selector === '#file-status' ? status : query(selector);
+    setPageMeta(h, ['{"hasFiles":true,"heading":"Updated"}']);
+    const anchor = {
+        getAttribute(name) { return name === 'href' ? '/fragment' : name === 'data-spa-bind' ? '#file-status' : null; },
+        hasAttribute(name) { return name === 'data-spa-load'; }
+    };
+    h.listeners.click({ target: { closest: () => anchor }, preventDefault() {}, stopPropagation() {} });
+    await tick();
+    assert.equal(h.target.innerHTML, 'new content');
+    assert.equal(h.location.href, 'https://example.test/current');
+    assert.equal(status.classes.has('has-files'), true);
+    assert.equal(status.attrs['aria-current'], 'page');
+    assert.equal(heading.textContent, 'Updated');
+    assert.equal(outside.textContent, 'old');
+    const bind = h.events.find(event => event.type === 'spa:after-bind');
+    assert.equal(bind.detail.partialMeta.hasFiles, true);
+    assert.equal(bind.detail.pageMeta, null);
+    assert.equal(h.events.find(event => event.type === 'spa:after-render').detail.partialMeta.heading, 'Updated');
+
+    setPageMeta(h, ['{"hasFiles":false}']);
+    h.listeners.click({ target: { closest: () => anchor }, preventDefault() {}, stopPropagation() {} });
+    await tick();
+    assert.equal(status.classes.has('has-files'), false);
+    assert.equal(status.attrs['aria-current'], undefined);
+    assert.equal(heading.textContent, 'Updated');
+});
+
+test('partial binding validates metadata and selectors and reports missing scope', async () => {
+    const h = harness(async () => response(200));
+    const query = h.document.querySelector;
+    h.document.querySelector = selector => {
+        if (selector === '[' || selector === '') throw new SyntaxError('invalid selector');
+        if (selector === '#missing') return null;
+        return query(selector);
+    };
+    for (const [selector, metadata] of [['[', ['{}']], ['#missing', ['{']], ['#missing', ['{}', '{}']]]) {
+        h.target.innerHTML = 'original';
+        h.events.length = 0;
+        setPageMeta(h, metadata);
+        await assert.rejects(h.root.performRequest({ url: '/fragment', operation: 'partial', bindSelector: selector }));
+        assert.equal(h.target.innerHTML, 'original');
+        assert.equal(h.events.filter(event => event.type === 'spa:error').length, 1);
+    }
+    h.events.length = 0;
+    setPageMeta(h, ['{}']);
+    await assert.rejects(h.root.performRequest({ url: '/fragment', operation: 'partial', bindSelector: '#missing' }));
+    assert.equal(h.target.innerHTML, 'new content');
+    assert.equal(h.events.filter(event => event.type === 'spa:error').length, 1);
+    h.events.length = 0;
+    setPageMeta(h, []);
+    await h.root.performRequest({ url: '/fragment', operation: 'partial', bindSelector: '#missing' });
+    assert.equal(h.events.some(event => event.type === 'spa:after-bind'), false);
+});
+
+test('partial binding locates a scope created by the swap and does not bind after HTTP failure', async () => {
+    let status = 200;
+    const h = harness(async () => response(status));
+    const scope = bindElement({ 'data-spa-text': 'heading' });
+    const query = h.document.querySelector;
+    h.document.querySelector = selector => selector === '#new-scope'
+        ? (h.target.innerHTML === 'new content' ? scope : null) : query(selector);
+    setPageMeta(h, ['{"heading":"loaded"}']);
+    await h.root.performRequest({ url: '/fragment', operation: 'partial', bindSelector: '#new-scope' });
+    assert.equal(scope.textContent, 'loaded');
+
+    status = 500;
+    setPageMeta(h, ['{"heading":"should not bind"}']);
+    await assert.rejects(h.root.performRequest({ url: '/fragment', operation: 'partial', bindSelector: '#new-scope' }));
+    assert.equal(scope.textContent, 'loaded');
+});
+
+test('overlapping partial requests cannot overwrite newer binding for the same scope', async () => {
+    const pending = [];
+    const h = harness(() => new Promise(resolve => pending.push(resolve)));
+    const scope = bindElement({ 'data-spa-text': 'heading' });
+    const query = h.document.querySelector;
+    h.document.querySelector = selector => selector === '#status' ? scope : query(selector);
+    const first = h.root.performRequest({ url: '/first', targetSelector: '#one', operation: 'partial', bindSelector: '#status' });
+    const second = h.root.performRequest({ url: '/second', targetSelector: '#two', operation: 'partial', bindSelector: '#status' });
+    setPageMeta(h, ['{"heading":"new"}']);
+    pending[1](response(200));
+    await second;
+    setPageMeta(h, ['{"heading":"old"}']);
+    pending[0](response(200));
+    await first;
+    assert.equal(scope.textContent, 'new');
+    assert.equal(h.events.filter(event => event.type === 'spa:after-bind').length, 1);
 });
 
 function response(status, headers = {}, url = 'https://example.test/save', redirected = false) {

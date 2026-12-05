@@ -13,11 +13,12 @@
  * - โหลด HTML จาก Server ผ่าน Fetch API
  * - รองรับ HTTP Method เช่น GET, POST, PUT และ DELETE
  * - รองรับการเปลี่ยนแปลง DOM หลายรูปแบบ (Swap Mode)
- * - ยกเลิก Request ก่อนหน้าด้วย AbortController
- * - ป้องกัน Request เก่าทับข้อมูลจาก Request ใหม่
- * - จัดการ Loading State แยกตาม Element
+ * - ยกเลิก Request ก่อนหน้าของ Target เดียวกันด้วย AbortController
+ * - ป้องกัน Request เก่าทับเนื้อหาของ Target หรือ binding selector เดียวกัน
+ * - จัดการ Loading State แยกตาม Selector
  * - จัดการสถานะ Disabled ของ Trigger
  * - กรอง HTML เบื้องต้นก่อนนำไปแสดงผล
+ * - bind metadata ของหน้าหลักหรือ Partial Load ที่ระบุขอบเขต
  * - จัดการ Page Title อัตโนมัติ
  * - รองรับ Browser History API
  * - รองรับ Event Lifecycle สำหรับการทำงานร่วมกับโมดูลอื่น
@@ -42,6 +43,9 @@
     // เก็บ Request ID ล่าสุดของแต่ละ Loading Selector
     // ใช้ป้องกัน Request เก่าปิด Loading State ของ Request ใหม่
     const loadingRequestIdBySelector = new Map();
+
+    // ป้องกัน Request เก่าทับ binding ที่ใช้ Selector เดียวกัน
+    const latestRequestIdByBindSelector = new Map();
 
     // เก็บ Request ID ของ Trigger แต่ละ Element
     // ใช้ WeakMap เนื่องจาก Trigger เป็น DOM Element
@@ -74,8 +78,8 @@
     }
 
     /**
-     * อ่าน metadata จาก response ของการเปลี่ยนหน้าหลักเท่านั้น
-     * ข้อมูลไม่ถูกนำไปใช้โดย framework แต่ส่งต่อให้แอปผ่าน event
+     * อ่าน metadata จาก marker ภายใน source สำหรับ navigation หรือ partial binding
+     * คืน null หากไม่มี marker และแจ้งข้อผิดพลาดหากมีหลาย marker หรือ JSON ไม่ถูกต้อง
      */
     function readPageMeta(source) {
         const markers = source.querySelectorAll('[data-spa-meta]');
@@ -94,10 +98,11 @@
     }
 
     /**
-     * อัปเดตเฉพาะ element ที่เลือกใช้ binding และ key ที่มีใน metadata
+     * อัปเดต element ที่เลือกใช้ binding ภายใน scope รวมถึง scope เอง
+     * เฉพาะ key ที่มีใน metadata และเป็น scalar หรือ null
      * ข้อความใช้ textContent เพื่อไม่ตีความข้อมูลจาก server เป็น HTML
      */
-    function bindPageMeta(meta) {
+    function bindPageMeta(meta, scope) {
         function scalar(key) {
             if (!Object.prototype.hasOwnProperty.call(meta, key)) {
                 return undefined;
@@ -111,14 +116,22 @@
             return value === null ? '' : String(value);
         }
 
-        document.querySelectorAll('[data-spa-text]').forEach(function (element) {
+        function elements(selector) {
+            const descendants = Array.from(scope.querySelectorAll(selector));
+            if (scope !== document && scope.matches(selector)) {
+                descendants.unshift(scope);
+            }
+            return descendants;
+        }
+
+        elements('[data-spa-text]').forEach(function (element) {
             const value = scalar(element.getAttribute('data-spa-text'));
             if (value !== undefined) {
                 element.textContent = value;
             }
         });
 
-        document.querySelectorAll('[data-spa-key][data-spa-equals]').forEach(function (element) {
+        elements('[data-spa-key][data-spa-equals]').forEach(function (element) {
             const value = scalar(element.getAttribute('data-spa-key'));
             if (value === undefined) {
                 return;
@@ -214,10 +227,10 @@
      * กรอง HTML ที่มีความเสี่ยงก่อนนำไปแสดงผล
      *
      * การกรองเบื้องต้น:
-     * 1. ลบ Script Element
+     * 1. ลบ Script Element ที่เป็นลูกของ Root
      * 2. ลบ Event Handler Attribute เช่น onclick, onerror
      * 3. ลบ Attribute srcdoc
-     * 4. ลบ URL ที่ขึ้นต้นด้วย javascript:
+     * 4. ลบ URL ที่ขึ้นต้นด้วย javascript: ใน href, src, xlink:href และ formaction
      *
      * หมายเหตุ:
      * ฟังก์ชันนี้เป็นเพียงการกรอง HTML เบื้องต้น
@@ -282,8 +295,8 @@
      * ลำดับความสำคัญ:
      * 1. HTTP Header: X-SimpleBiz-Title
      * 2. HTML Document Title
-     * 3. Attribute: data-spa-title
-     * 4. Heading Element: h1 - h6
+     * 3. Attribute data-spa-title หรือข้อความภายใน marker
+     * 4. Heading h1 - h6 เฉพาะเมื่อพบ marker แต่ไม่มีค่าและข้อความ
      *
      * @param {Response} response - Fetch Response
      * @param {Document} parsed - HTML Document ที่ผ่านการ Parse
@@ -326,7 +339,7 @@
             return markerText.trim();
         }
 
-        // ค้นหา Heading เพื่อใช้เป็น Title สำรอง
+        // หาก marker ว่าง ให้ค้นหา Heading เพื่อใช้เป็น Title สำรอง
         const heading = source.querySelector('h1, h2, h3, h4, h5, h6')
             || parsed.querySelector('h1, h2, h3, h4, h5, h6');
 
@@ -340,7 +353,7 @@
     }
 
     /**
-     * ซิงก์ CSRF token จาก response header กลับเข้า meta tag ฝั่ง client
+     * ส่ง CSRF token จาก response origin เดียวกันให้ core อัปเดต meta tag และฟอร์ม
      *
      * @param {Response} response - Fetch Response
      * @returns {void}
@@ -362,7 +375,8 @@
 
     /**
      * สร้างข้อความแจ้งผู้ใช้ตาม HTTP status หรือกรณี request หมดเวลา
-     * หากคำขอที่เปลี่ยนข้อมูลล้มเหลวโดยไม่ทราบผล จะแนะนำให้ตรวจสอบก่อนส่งอีกครั้ง
+     * สำหรับ method อื่นที่ไม่ใช่ GET/HEAD จะแนะนำให้ตรวจสอบผลก่อนส่งอีกครั้ง
+     * ยกเว้นกรณี CSRF rejection ที่ server ยืนยันแล้ว
      * โดยไม่แสดงรายละเอียดภายในของ error
      *
      * @param {Error|null} error - ข้อผิดพลาดที่อาจมี status, timedOut หรือ csrfRejected
@@ -504,7 +518,7 @@
     /**
      * ฟังก์ชันหลักสำหรับดำเนินการ SPA Request
      *
-     * รับ Options จาก SPA Router แล้วดำเนินการโหลด HTML
+     * รับ Options จาก SPA Router, Form Handler หรือ API แล้วดำเนินการโหลด HTML
      * และอัปเดตเนื้อหาบนหน้าเว็บตาม Target ที่กำหนด
      *
      * ขั้นตอนการทำงาน:
@@ -514,13 +528,12 @@
      * 4. แจ้ง Event ก่อนเริ่ม Request
      * 5. เปิด Loading State และปิด Trigger
      * 6. ส่ง Request ไปยัง Server
-     * 7. ตรวจสอบ Request ID
-     * 8. Parse HTML Response
-     * 9. นำ HTML ไป Render ลง DOM
-     * 10. อัปเดต Page Title
-     * 11. จัดการ Browser History
-     * 12. แจ้ง Event หลัง Render สำเร็จ
-     * 13. จัดการ Error และคืนค่าสถานะ Element
+     * 7. ลองส่งฟอร์มซ้ำหนึ่งครั้งเมื่อ CSRF rejection และ token ใหม่ผ่านเงื่อนไข
+     * 8. ตรวจสอบ Request ID และ Parse HTML Response
+     * 9. ตรวจ metadata และ selector ก่อน Render
+     * 10. Render HTML อัปเดต Title และจัดการ Browser History
+     * 11. Bind metadata ตามขอบเขตและแจ้ง Event หลัง Render สำเร็จ
+     * 12. จัดการ Error และคืนค่าสถานะ Element
      *
      * @param {Object} options - ตัวเลือกสำหรับ SPA Request
      * @returns {Promise<void>}
@@ -561,6 +574,12 @@
         // HTTP Method เช่น GET, POST, PUT, DELETE
         const method = options.method || 'GET';
         const operation = options.operation || (options.pageNavigation === true ? 'navigation' : null);
+
+        // Partial binding ใช้เฉพาะ Request ล่าสุดที่ระบุ Selector เดียวกัน
+        const bindSelector = operation === 'partial' ? options.bindSelector : null;
+        if (bindSelector !== null && bindSelector !== undefined) {
+            latestRequestIdByBindSelector.set(bindSelector, requestId);
+        }
 
         // ข้อมูลที่จะส่งไปยัง Server
         const body = options.body || null;
@@ -663,12 +682,18 @@
                 throw new Error('No source content found for SPA render');
             }
 
-            // Partial load และการส่งฟอร์มไม่ควรเปลี่ยนสถานะหน้าหลัก
+            // อ่าน metadata หน้าหลักเฉพาะ navigation ที่ใช้ Target และ Swap ที่รองรับ
             const pageMeta = options.pageNavigation === true
                 && targetSelector === root.constants.defaultTargetSelector
                 && (swapMode === 'innerHTML' || swapMode === 'outerHTML')
                 ? readPageMeta(source)
                 : null;
+            const hasPartialBinding = bindSelector !== null && bindSelector !== undefined;
+            if (hasPartialBinding) {
+                // ตรวจรูปแบบ Selector ก่อน Swap โดยขอบเขตอาจถูกสร้างขึ้นหลัง Swap
+                document.querySelector(bindSelector);
+            }
+            const partialMeta = hasPartialBinding ? readPageMeta(source) : null;
 
             // นำ HTML จาก Server ไปแสดงผลใน DOM
             // ภายในจะ Clone และกรอง HTML ก่อน Render
@@ -724,8 +749,9 @@
             // เพื่อให้ได้ Element ตัวใหม่ในกรณีที่ใช้ outerHTML
             const renderedTarget = document.querySelector(targetSelector);
 
+            // Bind หน้าหลักทั่ว Document หรือ Partial เฉพาะขอบเขตที่เลือก
             if (pageMeta !== null) {
-                bindPageMeta(pageMeta);
+                bindPageMeta(pageMeta, document);
                 root.emit('spa:after-bind', {
                     url: finalUrl,
                     targetSelector: targetSelector,
@@ -733,15 +759,29 @@
                     pageMeta: pageMeta
                 });
             }
+            if (partialMeta !== null && latestRequestIdByBindSelector.get(bindSelector) === requestId) {
+                const bindScope = document.querySelector(bindSelector);
+                if (!bindScope) {
+                    throw new Error('SPA binding target not found: ' + bindSelector);
+                }
+                bindPageMeta(partialMeta, bindScope);
+                root.emit('spa:after-bind', {
+                    url: finalUrl,
+                    targetSelector: targetSelector,
+                    operation: operation,
+                    pageMeta: null,
+                    partialMeta: partialMeta
+                });
+            }
 
-            // แจ้ง Event เมื่อ Render HTML สำเร็จ
-            // ส่ง Target Element ไปด้วยเพื่อให้โมดูลอื่นนำไปใช้งานได้
+            // แจ้ง Event หลัง Render และ Binding พร้อม Target และ metadata ที่อ่านได้
             root.emit('spa:after-render', {
                 url: finalUrl,
                 targetSelector: targetSelector,
                 trigger: trigger,
                 target: renderedTarget,
                 pageMeta: pageMeta,
+                partialMeta: partialMeta,
                 operation: operation
             });
 
@@ -816,6 +856,10 @@
             throw error;
 
         } finally {
+            // ล้างเจ้าของ binding selector เฉพาะ Request ล่าสุด
+            if (latestRequestIdByBindSelector.get(bindSelector) === requestId) {
+                latestRequestIdByBindSelector.delete(bindSelector);
+            }
 
             // ตรวจสอบว่า Request นี้ยังเป็นเจ้าของ Loading State หรือไม่
             // ป้องกัน Request เก่าปิด Loading ของ Request ใหม่

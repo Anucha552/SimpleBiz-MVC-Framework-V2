@@ -10,12 +10,13 @@
  * - รองรับการกำหนด Target และ Swap Mode ผ่าน HTML Attributes
  * - รองรับการเปลี่ยน URL ผ่าน Browser History API
  * - รองรับปุ่ม Back และ Forward ของ Browser
+ * - รองรับ binding แบบระบุขอบเขตสำหรับ data-spa-load
+ * - แจ้งข้อผิดพลาดจากการคลิกลิงก์ผ่าน spa:error
  * - ใช้ MPA เมื่อ Back/Forward ไม่สามารถโหลดผ่าน SPA ได้
  *
  * ทำงานร่วมกับ:
  * - SimpleBiz SPA Loader
- * - SimpleBiz SPA Configuration
- * - SimpleBiz SPA Events
+ * - SimpleBiz SPA Core Utilities
  */
 (function () {
     'use strict';
@@ -27,8 +28,8 @@
     /**
      * เปลี่ยนกลับไปใช้รูปแบบ MPA (Multi Page Application)
      *
-     * ใช้สำหรับกรณีที่ SPA ไม่สามารถโหลดหรือแสดงผลหน้าเว็บได้
-     * โดยสั่งให้ Browser โหลด URL ใหม่ตามปกติ
+     * ใช้เมื่อ Back/Forward โหลดหน้าไม่สำเร็จและ request ไม่ถูกยกเลิก
+     * โดยสั่งให้ Browser โหลด URL ปัจจุบันใหม่ตามปกติ
      *
      * @param {string} url - URL ที่ต้องการเปิด
      */
@@ -116,9 +117,12 @@
             // เฉพาะกรณีที่ไม่ใช่ Partial Load และมี data-spa-replace
             replaceHistory: !isPartialLoad && replaceHistory,
 
-            // ส่ง metadata เฉพาะการเปลี่ยนหน้า ไม่รวม partial load
+            // ระบุชนิดการทำงานให้ loader เลือกจัดการ metadata
             pageNavigation: !isPartialLoad,
             operation: isPartialLoad ? 'partial' : 'navigation',
+
+            // Partial load เลือกขอบเขต binding ได้ผ่าน data-spa-bind
+            bindSelector: isPartialLoad ? anchor.getAttribute('data-spa-bind') : null,
 
             // ใช้ GET สำหรับการโหลดหน้าเว็บผ่าน Link
             method: 'GET'
@@ -160,7 +164,7 @@
         // เพื่อป้องกัน Browser Reload หน้าเว็บ
         event.preventDefault();
 
-        // เรียกใช้งาน SPA Router เพื่อโหลดหน้าเว็บ
+        // แจ้ง error ที่ loader ยังไม่ได้แจ้ง โดยไม่โหลดหน้าใหม่
         handleSpaLink(anchor).catch(function (error) {
             if (!error || (!error.cancelled && !error.spaNotified)) {
                 root.emit('spa:error', {
@@ -222,6 +226,7 @@
             // ไม่เพิ่ม History ใหม่
             pushHistory: false,
 
+            // ให้ loader จัดการ metadata ตามเงื่อนไขการเปลี่ยนหน้าหลัก
             pageNavigation: true,
             operation: 'history',
 
