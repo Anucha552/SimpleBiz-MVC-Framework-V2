@@ -172,22 +172,6 @@ event ทั้งสองมี `detail.operation` เป็น `navigation`, 
 เมื่อใช้ `data-spa-bind` กับ partial load metadata จะอยู่ใน `detail.partialMeta`
 โดย `detail.pageMeta` ยังคงเป็น `null`
 
-## Attribute ที่รองรับ
-
-- `data-spa` — SPA navigation
-- `data-spa-load` — partial load
-- `data-spa-bind` — เลือกขอบเขต binding สำหรับ `data-spa-load`
-- `data-spa-form` — submit form ผ่าน SPA
-- `data-spa-target` — selector เป้าหมายที่ใช้ render
-- `data-spa-replace` — ใช้ `history.replaceState`
-- `data-spa-ignore` — ข้ามการ intercept
-- `data-spa-swap` — รูปแบบการแทรก HTML (`innerHTML`, `outerHTML`, `beforebegin`, `afterend`)
-- `data-spa-loading` — selector ของ element ที่จะติดสถานะ loading
-- `data-spa-disabled` — disable trigger ระหว่าง request
-- `data-spa-confirm` — ข้อความยืนยันก่อนยิง request
-- `data-spa-scroll` — กำหนด `top` เพื่อเลื่อนขึ้นบน
-- `data-spa-reset` — reset form หลังสำเร็จ (เฉพาะ `data-spa-form`)
-
 ## Attribute Reference (คืออะไร / ใช้ทำอะไร)
 
 | Attribute | ใช้กับ | คืออะไร | ใช้ทำอะไร |
@@ -196,15 +180,33 @@ event ทั้งสองมี `detail.operation` เป็น `navigation`, 
 | `data-spa-load` | `<a>` | เปิดโหมด partial HTML load | โหลดเฉพาะบางส่วนของหน้า โดยไม่เปลี่ยน URL |
 | `data-spa-bind="#selector"` | `<a data-spa-load>` | เลือกขอบเขต binding | bind element แรกที่ตรง selector และลูกของมันจาก metadata ใน response |
 | `data-spa-form` | `<form>` | เปิดโหมด submit ฟอร์มผ่าน SPA | ส่งฟอร์มแบบไม่ reload หน้า |
-| `data-spa-target="#selector"` | link/form | ระบุตำแหน่งเป้าหมาย | บอกว่าจะ render HTML ที่โหลดมาไว้ตรงไหน |
-| `data-spa-replace` | `<a>`, `<form>` | ใช้ replace history | ใช้ `history.replaceState` แทน `pushState` |
+| `data-spa-target="#selector"` | link/form | ระบุตำแหน่งเป้าหมาย | บอกว่าจะ render HTML ที่โหลดมาไว้ตรงไหน; ค่าเริ่มต้นคือ `#app-content` |
+| `data-spa-replace` | `<a data-spa>`, `<form>` | ใช้ replace history | ใช้ `history.replaceState` แทน `pushState`; ไม่มีผลกับ `data-spa-load` |
 | `data-spa-ignore` | `<a>` | ปิด SPA interception | ให้ browser ทำงานปกติ (MPA/default behavior) |
-| `data-spa-swap="..."` | link/form | วิธีแทรก HTML | เลือก `innerHTML`, `outerHTML`, `beforebegin`, `afterend` |
-| `data-spa-loading="#selector"` | link/form | กำหนด loading indicator target | ติดสถานะ loading ระหว่าง request |
+| `data-spa-swap="..."` | link/form | วิธีแทรก HTML | เลือก `innerHTML`, `outerHTML`, `beforebegin`, `afterend`; ค่าเริ่มต้นคือ `innerHTML` |
+| `data-spa-loading="#selector"` | link/form | กำหนด loading indicator target | ติดสถานะ loading ระหว่าง request; ค่าเริ่มต้นคือ target |
 | `data-spa-disabled` | link/form | สถานะ disabled ระหว่าง request | ฟอร์ม disable controls; ลิงก์ได้รับ `aria-disabled` แต่ไม่ได้ป้องกันการคลิกซ้ำ |
 | `data-spa-confirm="..."` | link/form | ข้อความยืนยันก่อนทำงาน | ให้ผู้ใช้ยืนยันก่อนยิง request |
 | `data-spa-scroll="top"` | link/form | เลื่อนหน้าขึ้นบนหลังสำเร็จ | navigation และ form เลื่อนขึ้นบนเป็นค่าเริ่มต้น; partial ไม่เลื่อนเป็นค่าเริ่มต้น |
 | `data-spa-reset` | `<form>` | reset form หลังสำเร็จ | ใช้กับ `data-spa-form` ที่ method ไม่ใช่ GET |
+| `data-spa-busy="1"` | `<form>` | สถานะภายในที่ระบบกำหนดระหว่างส่งฟอร์ม | ป้องกันการส่งซ้ำ; ระบบลบเมื่อ request สิ้นสุด ไม่ควรกำหนดเอง |
+
+### Attribute สำหรับ `spaPage()` และ metadata binding
+
+`spaPage()` สร้าง marker สำหรับ metadata และ title ใน response ส่วน attribute
+สำหรับ binding ให้กำหนดบน element ที่ต้องการอัปเดต
+
+| Attribute | ใช้กับ | คืออะไร | ใช้ทำอะไร |
+|---|---|---|---|
+| `data-spa-meta="..."` | marker ใน HTML response | JSON object ของ metadata | ให้ระบบอ่านข้อมูลหน้าเพื่อ binding และส่งใน event; สร้างผ่าน `spaPage()` |
+| `data-spa-title="..."` | marker ใน HTML response | ชื่อหน้าสำหรับ SPA | ใช้อัปเดตชื่อแท็บ; กำหนดผ่านอาร์กิวเมนต์ที่สองของ `spaPage()` |
+| `data-spa-text="key"` | element ที่ต้องการแสดงข้อความ | key ใน metadata | แทนข้อความและลูกของ element ด้วยค่า metadata ผ่าน `textContent` |
+| `data-spa-key="key"` | element สำหรับ binding | key ใน metadata | เลือกค่าที่จะเปรียบเทียบร่วมกับ `data-spa-equals` |
+| `data-spa-equals="value"` | element สำหรับ binding | ค่าที่ต้องการเปรียบเทียบ | ใช้ร่วมกับ `data-spa-key` และ `data-spa-class` หรือ `data-spa-aria-current` |
+| `data-spa-class="class-name"` | element สำหรับ binding | ชื่อ class หนึ่งชื่อ | เพิ่มหรือลบ class ตามผลการเปรียบเทียบ key และ value |
+| `data-spa-aria-current` | element สำหรับ binding | สถานะหน้าปัจจุบัน | เพิ่ม `aria-current="page"` เมื่อตรงกัน และลบเมื่อไม่ตรงกัน |
+
+### หมายเหตุการใช้งาน
 
 `data-spa-scroll="none"` ไม่ได้ปิด scroll สำหรับ navigation หรือ form ในระบบปัจจุบัน
 หากต้องการ navigation โดยไม่เลื่อน ใช้ `SimpleBiz.router.navigate(url, { scroll: 'none' })`;
@@ -247,21 +249,39 @@ SimpleBiz.router.on('after-render', (event) => {
 
 ## Lifecycle Events
 
-- `spa:before-navigate`
-- `spa:before-request`
-- `spa:after-bind`
-- `spa:after-render`
-- `spa:after-navigate`
-- `spa:error`
-- `spa:abort`
+| Event | คืออะไร | ใช้ทำอะไร |
+|---|---|---|
+| `spa:before-navigate` | ก่อนเริ่ม SPA request | เตรียมสถานะก่อนโหลด; เกิดกับ partial และ form ด้วย ไม่ได้หมายความว่า URL จะเปลี่ยนเสมอ |
+| `spa:before-request` | ก่อนส่ง request | เตรียม UI หรือบันทึกข้อมูล request |
+| `spa:after-bind` | หลังนำ metadata ไป bind แล้ว | ทำงานต่อหลัง binding หน้าหลักหรือ partial เสร็จ; ไม่เกิดเมื่อไม่มี metadata ที่นำมา bind |
+| `spa:after-render` | หลัง swap HTML และ binding ที่เกี่ยวข้องสำเร็จ | re-init component ในเนื้อหาใหม่ โดยตรวจ `detail.target` ก่อนใช้ |
+| `spa:after-navigate` | หลัง render สำเร็จ | ทำงานหลัง request เสร็จ; เกิดกับ partial และ form ด้วย ไม่ได้หมายความว่า URL เปลี่ยนเสมอ |
+| `spa:error` | เมื่อเกิดข้อผิดพลาดใน SPA request หรือการจัดการ link/form | แสดงหรือบันทึกข้อผิดพลาดจาก `detail.message` และ `detail.status` เมื่อมีค่า |
+| `spa:abort` | เมื่อ request ถูกยกเลิกด้วย `AbortError` | ติดตาม request ที่ถูกยกเลิก; non-GET/HEAD อาจส่ง `spa:error` ด้วย |
+
+ฟัง event ผ่าน `SimpleBiz.router.on()` โดยใช้ชื่อเต็มหรือไม่ใส่ `spa:` ก็ได้
+และใช้ callback ตัวเดิมกับ `off()` เมื่อต้องการหยุดฟัง:
+
+```js
+function onRender(event) {
+  console.log(event.detail.url, event.detail.target);
+}
+
+SimpleBiz.router.on('after-render', onRender);
+// เมื่อต้องการหยุดฟัง:
+SimpleBiz.router.off('after-render', onRender);
+```
 
 หมายเหตุ:
-- event ส่งบน `document`; `spa:after-bind` เกิดเฉพาะเมื่อมี page metadata ที่นำมา bind
-- `spa:after-render` มี `detail.url`, `targetSelector`, `trigger`, `target`, `pageMeta`, `operation`;
+- event ส่งบน `document`; ข้อมูลเพิ่มเติมอยู่ใน `event.detail` โดยแต่ละ event มีข้อมูลต่างกัน
+- `spa:before-navigate`, `spa:before-request` และ `spa:abort` มี `detail.url`, `targetSelector`, `trigger`
+- `spa:after-bind` มี `detail.url`, `targetSelector`, `operation` และ `pageMeta`;
+  สำหรับ partial binding มี `partialMeta` เพิ่ม และ `pageMeta` เป็น `null`
+- `spa:after-render` มี `detail.url`, `targetSelector`, `trigger`, `target`, `pageMeta`, `partialMeta`, `operation`;
   `target` เป็นผลการค้นหา selector หลัง swap และอาจเป็น `null` หลัง `outerHTML`
-- ใช้ `spa:after-render` สำหรับ re-init component ในเนื้อหาใหม่ โดยตรวจ `detail.target` ก่อนใช้
+- `spa:after-navigate` มี `detail.url`, `targetSelector`, `trigger`, `operation`
 - `spa:error` อาจมี `status`, `message`, `url`, `targetSelector`, `trigger`;
-  ฟัง `spa:abort` เมื่อต้องการทราบ request ที่ถูกยกเลิก
+  401 ที่ middleware ยืนยันและกำลัง redirect ไม่ส่ง `spa:error`
 - `operation` แสดงชนิด request (`navigation`, `partial`, `history`, หรือ `null` สำหรับฟอร์ม)
   ไม่ได้หมายความว่ามี metadata เสมอ: target และ swap ต้องตรงเงื่อนไขหน้าหลักด้วย
 
