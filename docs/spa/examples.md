@@ -60,14 +60,13 @@ My Drive
 my-drive
 <?php $this->endSection(); ?>
 
-<span data-spa-title="My Drive" hidden></span>
-<?= $this->spaPage(['page' => 'my-drive', 'heading' => 'ไฟล์ของฉัน']) ?>
+<?= $this->spaPage(['page' => 'my-drive', 'heading' => 'ไฟล์ของฉัน'], 'My Drive') ?>
 
 <h1>My Drive</h1>
 ```
 
-- `title` ใช้ใน layout เมื่อเปิดหน้าแบบปกติ; `data-spa-title` ใช้ช่วยตั้งชื่อ
-  แท็บเมื่อ response เป็น view ย่อย
+- `title` section ใช้ใน layout เมื่อเปิดหน้าแบบปกติ; อาร์กิวเมนต์ที่สองของ
+  `spaPage()` สร้าง `data-spa-title` สำหรับตั้งชื่อแท็บเมื่อ response เป็น view ย่อย
 - `activeMenu` ใช้แสดงสถานะเริ่มต้นตอนโหลดหน้าแบบปกติ
 - `spaPage()` ส่ง **หนึ่ง marker** ที่มีหลาย key สำหรับ SPA binding
 
@@ -76,8 +75,7 @@ my-drive
 ```php
 <?php $this->section('title'); ?>Dashboard<?php $this->endSection(); ?>
 <?php $this->section('activeMenu'); ?>dashboard<?php $this->endSection(); ?>
-<span data-spa-title="Dashboard" hidden></span>
-<?= $this->spaPage(['page' => 'dashboard', 'heading' => 'ภาพรวม']) ?>
+<?= $this->spaPage(['page' => 'dashboard', 'heading' => 'ภาพรวม'], 'Dashboard') ?>
 <h1>Dashboard</h1>
 ```
 

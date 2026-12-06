@@ -91,9 +91,15 @@
         }
 
         const meta = JSON.parse(markers[0].getAttribute('data-spa-meta'));
+        
         if (meta === null || typeof meta !== 'object' || Array.isArray(meta)) {
             throw new Error('SPA page metadata must be a JSON object');
         }
+
+        if (Object.keys(meta).length === 0) {
+            return null;
+        }
+
         return meta;
     }
 

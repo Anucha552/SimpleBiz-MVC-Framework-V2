@@ -83,16 +83,24 @@ Response ควรเป็น HTML ที่ server สร้างและ es
 
 ## การอัปเดต `<title>` ในโหมด SPA (สำคัญ)
 
-เมื่อหน้าเป็น **SPA partial response** อาจไม่มีแท็ก `<title>` กลับมาด้วย  
-ดังนั้นในแต่ละ view ควรใส่ marker สำหรับชื่อหน้า:
+เมื่อหน้าเป็น **SPA partial response** อาจไม่มีแท็ก `<title>` กลับมาด้วย
+กำหนดชื่อหน้าเป็นอาร์กิวเมนต์ที่สองของ `spaPage()` ได้:
 
-```html
-<span data-spa-title="รายละเอียดพนักงาน" hidden></span>
+```php
+<?php $this->section('title'); ?>รายละเอียดพนักงาน<?php $this->endSection(); ?>
+<?= $this->spaPage(['page' => 'employee-detail'], 'รายละเอียดพนักงาน') ?>
 ```
 
-คำแนะนำ:
-- ใส่ไว้ใกล้ส่วน `section('title')` ของ view นั้น ๆ
-- ค่าของ `data-spa-title` ควรตรงกับ title ที่ต้องการให้ browser แสดง
+`spaPage()` สร้าง `data-spa-title` ใน marker เดียวกับ metadata และ escape
+ค่าสำหรับ HTML attribute ให้แล้ว ไม่ต้องสร้าง marker title แยก หากต้องการ
+เฉพาะ title ให้ใช้ `spaPage([], 'รายละเอียดพนักงาน')` ส่วนอาร์กิวเมนต์ title
+เป็นตัวเลือก หากไม่ระบุจะไม่มี `data-spa-title`
+
+`spaPage()` ไม่ได้กำหนด `section('title')` ให้ layout: สำหรับการเปิดหน้าแบบปกติ
+ยังต้องกำหนด title ใน section หรือด้วยวิธีที่ layout ใช้ โดยให้ค่าตรงกับ title
+สำหรับ SPA
+
+ลำดับการเลือก title:
 - ระบบตรวจ `X-SimpleBiz-Title` ก่อน ตามด้วย `<title>` และ `data-spa-title` จาก response;
   หาก marker มีค่าว่างจะใช้ข้อความภายใน marker หรือ heading แต่หากไม่มี marker
   เลย ระบบไม่ใช้ heading เป็น fallback
@@ -156,7 +164,7 @@ document.addEventListener('spa:after-render', function (event) {
   หากไม่มี key จะคงค่าเดิม; object/array หรือชื่อ class ไม่ถูกต้องจะข้าม binding และแจ้งเตือนใน console
 - `data-spa-text` แทนข้อความ **และลูกทั้งหมด** ของ element นั้น จึงไม่ควรใช้กับ element ที่มีปุ่มหรือ markup ที่ต้องเก็บไว้
 - กำหนดสถานะเริ่มต้นด้วย PHP/HTML สำหรับการโหลดหน้าแบบปกติ
-- `data-spa-title` ยังคงทำงานตามเดิมและต้องระบุแยกต่างหาก
+- กำหนด `data-spa-title` ผ่านอาร์กิวเมนต์ที่สองของ `spaPage()` ได้ตามหัวข้อ title ข้างต้น
 
 `spa:after-bind` เกิดหลัง binding และก่อน `spa:after-render` เมื่อมี metadata;
 event ทั้งสองมี `detail.operation` เป็น `navigation`, `partial`, `history` หรือ

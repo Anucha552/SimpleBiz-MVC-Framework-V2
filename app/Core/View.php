@@ -211,16 +211,24 @@ class View
     }
 
     /**
-     * สร้าง metadata สำหรับส่งข้อมูลหน้าปัจจุบันไปยัง SPA
+     * สร้าง metadata และ title สำหรับส่งข้อมูลหน้าปัจจุบันไปยัง SPA
      *
      * @param array $data ข้อมูลที่แอปต้องการรับหลังเปลี่ยนหน้า
+     * @param string|null $title ชื่อเรื่องของหน้าปัจจุบัน (ถ้ามี)
      * @return string HTML marker ที่ปลอดภัยสำหรับ attribute
      * @throws \JsonException เมื่อแปลงข้อมูลเป็น JSON ไม่ได้
      */
-    public function spaPage(array $data): string
+    public function spaPage(array $data, ?string $title = null): string
     {
         $json = json_encode((object) $data, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
-        return '<span data-spa-meta="' . $this->e($json) . '" hidden></span>';
+        
+        $SPA_HTML = '<span data-spa-meta="' . $this->e($json);
+
+        if ($title !== null) {
+            $SPA_HTML .= '" data-spa-title="' . $this->e($title);
+        }
+
+        return $SPA_HTML . '" hidden></span>';
     }
 
     /**
