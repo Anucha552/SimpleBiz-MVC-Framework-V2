@@ -21,6 +21,7 @@ if (SeoHelper::canonical() === null) {
     <?= FormHelper::csrfMeta() ?>
     <link rel="icon" type="image/png" href="<?= UrlHelper::assetVersioned('assets/img/logo/logo.png'); ?>">
     <link rel="stylesheet" href="<?= UrlHelper::assetVersioned('assets/css/bootstrap.min.css') ?>">
+    <link rel="stylesheet" href="<?= UrlHelper::assetVersioned('assets/css/spa/spa.css') ?>">
     <style>
         #app-content.spa-loading {
             opacity: 0.6;

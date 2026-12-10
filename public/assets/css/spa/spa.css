@@ -1,0 +1,35 @@
+/* SPA Loading Indicator
+ * กำหนดรูปแบบและควบคุมการแสดงผลของตัว Loading Indicator
+ */
+.spa-loading-indicator {
+    opacity: 0; /* ซ่อนตัว Loading ด้วยความโปร่งใส */
+    visibility: hidden; /* ซ่อนองค์ประกอบไม่ให้มองเห็น */
+    pointer-events: none; /* ป้องกันการโต้ตอบขณะที่ซ่อนอยู่ */
+
+    /* กำหนด Animation สำหรับการเปลี่ยนสถานะการแสดงผล */
+    transition: opacity 0.15s ease, visibility 0s linear 0.15s;
+}
+
+/* แสดง Loading Indicator เมื่อ SPA กำลังโหลดหน้าใหม่ */
+.spa-loading-indicator[aria-busy="true"] {
+    opacity: 1; /* แสดงตัว Loading อย่างเต็มรูปแบบ */
+    visibility: visible; /* ทำให้องค์ประกอบมองเห็นได้ */
+    pointer-events: auto; /* อนุญาตให้โต้ตอบกับองค์ประกอบได้ */
+
+    /* เพิ่มความนุ่มนวลในการแสดง Loading ด้วย Fade In */
+    transition: opacity 0.15s ease 0.15s, visibility 0s linear 0.15s;
+}
+
+/* รองรับผู้ใช้ที่ตั้งค่าลดการเคลื่อนไหวของ Animation */
+@media (prefers-reduced-motion: reduce) {
+
+    /* ปิด Animation เพื่อช่วยลดการเคลื่อนไหวบนหน้าจอ */
+    .spa-loading-indicator {
+        transition: none;
+    }
+
+    /* คงการเปลี่ยนสถานะการมองเห็นไว้ โดยไม่ใช้ Animation ความโปร่งใส */
+    .spa-loading-indicator[aria-busy="true"] {
+        transition: visibility 0s linear 0.15s;
+    }
+}

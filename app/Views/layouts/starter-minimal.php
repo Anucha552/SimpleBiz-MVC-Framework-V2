@@ -19,6 +19,7 @@ if (SeoHelper::canonical() === null) {
     <?= FormHelper::csrfMeta() ?>
     <link rel="icon" type="image/png" href="<?= UrlHelper::assetVersioned('assets/img/logo/logo.png'); ?>">
     <link rel="stylesheet" href="<?= UrlHelper::assetVersioned('assets/css/bootstrap.min.css') ?>">
+    <link rel="stylesheet" href="<?= UrlHelper::assetVersioned('assets/css/spa/spa.css') ?>">
     <?= SeoHelper::renderMetaTags($this->yield('title', 'SimpleBiz')) ?>
 </head>
 <body>

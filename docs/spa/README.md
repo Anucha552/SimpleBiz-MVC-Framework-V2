@@ -206,6 +206,28 @@ event ทั้งสองมี `detail.operation` เป็น `navigation`, 
 | `data-spa-class="class-name"` | element สำหรับ binding | ชื่อ class หนึ่งชื่อ | เพิ่มหรือลบ class ตามผลการเปรียบเทียบ key และ value |
 | `data-spa-aria-current` | element สำหรับ binding | สถานะหน้าปัจจุบัน | เพิ่ม `aria-current="page"` เมื่อตรงกัน และลบเมื่อไม่ตรงกัน |
 
+### แสดง loading indicator
+
+โหลด `assets/css/spa/spa.css` ใน layout แล้วกำหนด `data-spa-loading` ให้ชี้ไปยัง
+element ที่มี class `spa-loading-indicator`:
+
+```html
+<a href="/dashboard" data-spa data-spa-loading="#page-spinner">Dashboard</a>
+<div id="app-content">...</div>
+<div id="page-spinner" class="spa-loading-indicator" role="status">
+  กำลังโหลด...
+</div>
+```
+
+Indicator จะรอ 150 ms ก่อนเริ่มแสดงเพื่อลดการกะพริบเมื่อโหลดเร็ว และจะซ่อน
+เมื่อ request สิ้นสุด กำหนดรูปร่างและตำแหน่งเพิ่มเติมได้ด้วย CSS ของแอป
+CSS กลางใช้ `visibility` จึงยังสงวนพื้นที่ของ element ไว้เมื่อซ่อน หากไม่ต้องการ
+ให้กินพื้นที่สามารถกำหนดตำแหน่งแบบ overlay ได้
+
+Class นี้เป็นแบบ opt-in; `data-spa-loading` ที่ชี้ไปยัง element อื่นยังทำงาน
+เหมือนเดิม หากไม่กำหนด attribute ระบบจะใช้ target ของ request เป็น loading element
+วาง indicator นอก target ที่ถูกแทนที่ เพื่อให้ยังอยู่หลัง render
+
 ### หมายเหตุการใช้งาน
 
 `data-spa-scroll="none"` ไม่ได้ปิด scroll สำหรับ navigation หรือ form ในระบบปัจจุบัน
