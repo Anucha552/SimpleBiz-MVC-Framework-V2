@@ -81,6 +81,27 @@ Browser ค้นหา source ใน response ตามลำดับ: element
 Response ควรเป็น HTML ที่ server สร้างและ escape แล้ว ไม่ใช่ JSON API และ URL
 สำหรับ Back/Forward หรือเปิดใหม่ต้องรองรับ request แบบปกติด้วย
 
+## Route สำหรับ SPA เท่านั้น
+
+ใช้ [SpaOnlyMiddleware](../../app/Middleware/SpaOnlyMiddleware.php) กับ route
+ที่ตั้งใจให้ส่ง fragment สำหรับ SPA โดยเฉพาะ เช่น ตารางที่โหลดด้วย `data-spa-load`:
+
+- เมื่อ `X-SimpleBiz-SPA: 1` ผ่านการตรวจของ
+  [Request::isSpaRequest()](../../app/Core/Request.php) middleware จะให้ request
+  ไปยัง controller ตามปกติ
+- เมื่อเปิด URL ตรงหรือส่ง request โดยไม่มี header ดังกล่าว middleware จะคืน
+  `ErrorHandler::response(404)` เป็นหน้า error ของระบบสำหรับ web โดยไม่ redirect
+  และไม่เรียก controller
+
+ต้องผูก middleware กับ route ที่ต้องการเอง ดูตัวอย่างใน
+[ตัวอย่าง SPA](./examples.md) หัวข้อ "โหลดเฉพาะตาราง" สำหรับ URL ที่เป็นหน้าเว็บหลัก
+ควรรองรับ MPA ด้วย layout แทนการใช้ middleware นี้ เพื่อให้เปิด URL ตรง,
+refresh และ Back/Forward ได้ตามปกติ
+
+Header นี้ปลอมได้ จึงใช้แยกรูปแบบ request เท่านั้น **ไม่ใช่การยืนยันตัวตนหรือ
+การกำหนดสิทธิ์**; route ที่มีข้อมูลจำกัดยังต้องใช้ authentication และ authorization
+รวมถึง CSRF สำหรับการเปลี่ยนแปลงข้อมูลตามความเหมาะสม
+
 ## การอัปเดต `<title>` ในโหมด SPA (สำคัญ)
 
 เมื่อหน้าเป็น **SPA partial response** อาจไม่มีแท็ก `<title>` กลับมาด้วย
@@ -205,28 +226,6 @@ event ทั้งสองมี `detail.operation` เป็น `navigation`, 
 | `data-spa-equals="value"` | element สำหรับ binding | ค่าที่ต้องการเปรียบเทียบ | ใช้ร่วมกับ `data-spa-key` และ `data-spa-class` หรือ `data-spa-aria-current` |
 | `data-spa-class="class-name"` | element สำหรับ binding | ชื่อ class หนึ่งชื่อ | เพิ่มหรือลบ class ตามผลการเปรียบเทียบ key และ value |
 | `data-spa-aria-current` | element สำหรับ binding | สถานะหน้าปัจจุบัน | เพิ่ม `aria-current="page"` เมื่อตรงกัน และลบเมื่อไม่ตรงกัน |
-
-### แสดง loading indicator
-
-โหลด `assets/css/spa/spa.css` ใน layout แล้วกำหนด `data-spa-loading` ให้ชี้ไปยัง
-element ที่มี class `spa-loading-indicator`:
-
-```html
-<a href="/dashboard" data-spa data-spa-loading="#page-spinner">Dashboard</a>
-<div id="app-content">...</div>
-<div id="page-spinner" class="spa-loading-indicator" role="status">
-  กำลังโหลด...
-</div>
-```
-
-Indicator จะรอ 150 ms ก่อนเริ่มแสดงเพื่อลดการกะพริบเมื่อโหลดเร็ว และจะซ่อน
-เมื่อ request สิ้นสุด กำหนดรูปร่างและตำแหน่งเพิ่มเติมได้ด้วย CSS ของแอป
-CSS กลางใช้ `visibility` จึงยังสงวนพื้นที่ของ element ไว้เมื่อซ่อน หากไม่ต้องการ
-ให้กินพื้นที่สามารถกำหนดตำแหน่งแบบ overlay ได้
-
-Class นี้เป็นแบบ opt-in; `data-spa-loading` ที่ชี้ไปยัง element อื่นยังทำงาน
-เหมือนเดิม หากไม่กำหนด attribute ระบบจะใช้ target ของ request เป็น loading element
-วาง indicator นอก target ที่ถูกแทนที่ เพื่อให้ยังอยู่หลัง render
 
 ### หมายเหตุการใช้งาน
 

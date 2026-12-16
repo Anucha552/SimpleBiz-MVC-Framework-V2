@@ -200,7 +200,29 @@ warning ใน console ค่า `null` แปลงเป็นข้อคว�
 
 ### โหลดเฉพาะตาราง
 
-ตัวอย่าง `/example/table` ด้านล่างเป็น **route สมมติที่ต้องสร้างเอง**:
+ตัวอย่าง `/example/table` ด้านล่างเป็น **route สมมติที่ต้องสร้างเอง** โดยผูก
+`SpaOnlyMiddleware` เพื่อให้ใช้สำหรับ SPA request เท่านั้น:
+
+```php
+use App\Middleware\SpaOnlyMiddleware;
+
+$router->get('/example/table', 'App\\Controllers\\Web\\ExampleSpaController@table', [
+    SpaOnlyMiddleware::class,
+]);
+```
+
+เพิ่ม method ใน `ExampleSpaController`:
+
+```php
+public function table(): Response
+{
+    return Response::html(
+        '<div id="example-table"><p>ข้อมูลใหม่</p></div>'
+    );
+}
+```
+
+ในหน้าหลักที่เปิดแบบปกติได้ ให้เพิ่มลิงก์และ target:
 
 ```html
 <a href="/example/table" data-spa-load
@@ -210,17 +232,14 @@ warning ใน console ค่า `null` แปลงเป็นข้อคว�
 <div id="example-table"><p>ข้อมูลเดิม</p></div>
 ```
 
-Controller ของ route นี้อาจส่ง fragment:
-
-```php
-return \App\Core\Response::html(
-    '<div id="example-table"><p>ข้อมูลใหม่</p></div>'
-);
-```
-
 เมื่อคลิก เนื้อหาภายใน `#example-table` จะเปลี่ยนเป็น `ข้อมูลใหม่` โดยไม่เพิ่ม
 history หรือเปลี่ยน URL ตัวอย่างใช้ข้อมูลคงที่; ข้อมูลจริงต้อง escape ก่อนใส่ HTML
 หากใช้ `outerHTML` ควรส่ง `#example-table` กลับมาด้วยเพื่อให้โหลดซ้ำได้
+
+หากเปิด `/example/table` โดยตรง middleware จะตอบหน้า error ของระบบพร้อมสถานะ
+404 โดยไม่ redirect ส่วนหน้าหลักต้องเปิดและ refresh แบบ MPA ได้ตามปกติ
+การตรวจ SPA header ไม่ใช่การตรวจสิทธิ์ ต้องเพิ่ม authentication และ authorization
+ตามความเหมาะสม ดูรายละเอียดใน [คู่มือ SPA](./README.md) หัวข้อ "Route สำหรับ SPA เท่านั้น"
 
 `data-spa-load` ทำงานกับ `<a>` ไม่ใช่ `<button>` โดยตรง;
 `data-spa-scroll="top"` ใช้เมื่อต้องการให้ partial เลื่อนขึ้นบน
