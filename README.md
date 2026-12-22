@@ -110,7 +110,7 @@ Web Server (Apache/Nginx)
 ```bash
 # Clone repository
 git clone https://github.com/Anucha552/SimpleBiz-MVC-Framework-V2.git
-cd mvc-framework-v2
+cd SimpleBiz-MVC-Framework-V2
 
 # ติดตั้ง dependencies
 composer install
@@ -188,7 +188,7 @@ SimpleBiz-MVC-Framework-V2/
 
 ## 💻 การใช้งานพื้นฐาน
 
-## ⚡ Hybrid SPA (บางครั้งเรียก SAP)
+## ⚡ Hybrid SPA
 
 SimpleBiz รองรับทั้ง **MPA**, **SPA Navigation**, และ **Partial SPA Load** โดยใช้ HTML attributes แบบ opt-in
 
