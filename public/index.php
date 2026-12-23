@@ -42,95 +42,29 @@ header('Permissions-Policy: geolocation=(), microphone=(), camera=()');
 $bootstrapFailure = static function (string $message): void {
     error_log('Application bootstrap failed: ' . $message);
 
+    // ตรวจเฉพาะ path เพื่อให้ /api ที่มี query string ได้รับ JSON เช่นกัน
+    $path = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
+    $isApi = is_string($path) && ($path === '/api' || str_starts_with($path, '/api/'));
+
+    if (!$isApi) {
+        header('Content-Type: text/html; charset=UTF-8');
+        return;
+    }
+
     // ใช้ environment ของ process เพราะยังไม่สามารถพึ่งค่าใน .env ได้
     $env = getenv('APP_ENV') ?: ($_ENV['APP_ENV'] ?? $_SERVER['APP_ENV'] ?? '');
     $debug = getenv('APP_DEBUG') ?: ($_ENV['APP_DEBUG'] ?? $_SERVER['APP_DEBUG'] ?? '');
     $showDetails = $env === 'development' && in_array(strtolower((string) $debug), ['1', 'true', 'on', 'yes'], true);
 
-    // ตรวจเฉพาะ path เพื่อให้ /api ที่มี query string ได้รับ JSON เช่นกัน
-    $path = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
-    $isApi = is_string($path) && ($path === '/api' || str_starts_with($path, '/api/'));
-
-    // API ตอบ JSON ส่วนเว็บที่ไม่เปิด development debug แสดงข้อความทั่วไป
-    // เว็บใน development debug จะทำงานต่อเพื่อแสดงคำแนะนำการติดตั้งด้านล่าง
-    if ($isApi || !$showDetails) {
-        http_response_code(500);
-        if ($isApi) {
-            header('Content-Type: application/json; charset=UTF-8');
-            echo json_encode([
-                'success' => false,
-                'data' => null,
-                'message' => $showDetails ? $message : 'Internal Server Error',
-                'errors' => [],
-            ], JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE);
-        } else {
-            header('Content-Type: text/html; charset=UTF-8');
-            echo <<<'HTML'
-<!doctype html>
-<html lang="th">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>500 - เกิดข้อผิดพลาด</title>
-    <style>
-        * { box-sizing: border-box; }
-        body {
-            min-height: 100vh;
-            margin: 0;
-            padding: 20px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            background: #f3f5f9;
-            color: #172033;
-            font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-            text-align: center;
-        }
-        main { width: 100%; max-width: 860px; }
-        .badge {
-            display: inline-block;
-            color: #a32135;
-            background: #fde9ec;
-            border-radius: 6px;
-            padding: 6px 10px;
-            font-size: 13px;
-            font-weight: 700;
-            letter-spacing: .04em;
-        }
-        h1 { margin: 20px 0 8px; font-size: 32px; }
-        .intro { color: #59667a; margin: 0 0 24px; }
-        .card { background: #fff; border: 1px solid #dfe4ec; border-radius: 12px; overflow: hidden; }
-        .card-heading { padding: 20px 24px; border-bottom: 1px solid #e8ebf0; }
-        .card-heading h2 { margin: 0; font-size: 18px; }
-        .error-copy { padding: 20px 24px; line-height: 1.6; overflow-wrap: anywhere; }
-        .error-copy p { margin: 0; }
-        .note { color: #59667a; font-size: 14px; line-height: 1.6; margin-top: 24px; }
-        a { color: #2755a3; }
-        @media (max-width: 480px) {
-            h1 { font-size: 26px; }
-            .card-heading, .error-copy { padding: 16px; }
-        }
-    </style>
-</head>
-<body>
-    <main>
-        <span class="badge">HTTP 500</span>
-        <h1>เกิดข้อผิดพลาดในระบบ</h1>
-        <p class="intro">ไม่สามารถดำเนินการตามคำขอได้</p>
-        <section class="card" aria-labelledby="error-heading">
-            <div class="card-heading"><h2 id="error-heading">รายละเอียด</h2></div>
-            <div class="error-copy">
-                <p>ขออภัย เกิดข้อผิดพลาดในระบบ กรุณาลองใหม่อีกครั้ง</p>
-            </div>
-        </section>
-        <p class="note"><a href="/">กลับหน้าแรก</a></p>
-    </main>
-</body>
-</html>
-HTML;
-        }
-        exit;
-    }
+    http_response_code(500);
+    header('Content-Type: application/json; charset=UTF-8');
+    echo json_encode([
+        'success' => false,
+        'data' => null,
+        'message' => $showDetails ? $message : 'Internal Server Error',
+        'errors' => [],
+    ], JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE);
+    exit;
 };
 
 // เส้นทางไปยัง Composer autoloader
@@ -223,8 +157,9 @@ if (!file_exists($autoloadPath)) {
                     ไม่พบไฟล์ <strong>vendor/autoload.php</strong><br>
                     กรุณารันคำสั่ง
                 </div>
+                <div class="command">composer install</div>
+                <div style="color: #856404; font-size: 13px; margin-top: 8px;">จากนั้นรัน</div>
                 <div class="command">php console setup</div>
-                <div style="color: #856404; font-size: 13px; margin-top: 8px;">
             </div>
         </div>
     </body>

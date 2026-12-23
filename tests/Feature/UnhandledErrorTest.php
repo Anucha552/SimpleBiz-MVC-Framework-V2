@@ -32,8 +32,14 @@ if (str_starts_with($scenario, 'missing_')) {
         symlink(getcwd() . '/vendor', $dir . '/vendor');
     }
     $_SERVER['REQUEST_URI'] = str_ends_with($scenario, '_api') ? '/api?test=1' : '/failure';
-    putenv('APP_ENV=' . (str_ends_with($scenario, '_development') ? 'development' : 'production'));
-    putenv('APP_DEBUG=true');
+    if (str_ends_with($scenario, '_unset')) {
+        putenv('APP_ENV');
+        putenv('APP_DEBUG');
+        unset($_ENV['APP_ENV'], $_ENV['APP_DEBUG'], $_SERVER['APP_ENV'], $_SERVER['APP_DEBUG']);
+    } else {
+        putenv('APP_ENV=' . (str_ends_with($scenario, '_development') ? 'development' : 'production'));
+        putenv('APP_DEBUG=true');
+    }
     register_shutdown_function(static function () use ($dir, $hasAutoloader): void {
         fwrite(STDERR, "\nSTATUS:" . http_response_code());
         if ($hasAutoloader) {
@@ -445,13 +451,23 @@ PHP;
         self::assertStringContainsString('no such table', $errors);
     }
 
-    public function testMissingBootstrapFilesUseSafeResponses(): void
+    public function testMissingBootstrapFilesShowSetupForWebAndSafeResponsesForApi(): void
     {
-        foreach (['missing_env_web', 'missing_autoload_web'] as $scenario) {
+        foreach (['missing_env_web', 'missing_env_development', 'missing_env_unset'] as $scenario) {
             [$output, $errors] = $this->runScenario($scenario);
-            self::assertStringContainsString('เกิดข้อผิดพลาดในระบบ', $output);
-            self::assertStringNotContainsString('Composer dependencies', $output);
-            self::assertStringNotContainsString('.env', $output);
+            self::assertStringContainsString('Setup Required', $output);
+            self::assertStringContainsString('ไม่พบไฟล์ .env', $output);
+            self::assertStringContainsString('<div class="command">php console setup</div>', $output);
+            self::assertStringContainsString('Application bootstrap failed:', $errors);
+            self::assertStringContainsString('STATUS:500', $errors);
+        }
+
+        foreach (['missing_autoload_web', 'missing_autoload_development', 'missing_autoload_unset'] as $scenario) {
+            [$output, $errors] = $this->runScenario($scenario);
+            self::assertStringContainsString('Setup Required', $output);
+            self::assertStringContainsString('<div class="command">composer install</div>', $output);
+            self::assertStringContainsString('<div class="command">php console setup</div>', $output);
+            self::assertLessThan(strpos($output, 'php console setup'), strpos($output, 'composer install'));
             self::assertStringContainsString('Application bootstrap failed:', $errors);
             self::assertStringContainsString('STATUS:500', $errors);
         }
@@ -464,8 +480,5 @@ PHP;
             self::assertStringContainsString('STATUS:500', $errors);
         }
 
-        [$output, $errors] = $this->runScenario('missing_env_development');
-        self::assertStringContainsString('Setup Required', $output);
-        self::assertStringContainsString('STATUS:500', $errors);
     }
 }
