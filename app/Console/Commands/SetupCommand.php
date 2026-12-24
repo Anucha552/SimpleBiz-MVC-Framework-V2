@@ -27,8 +27,12 @@ class SetupCommand extends BaseCommand
         $minimalSetup = false;
         if ($alreadySetup) {
             $this->warning("ตรวจพบว่ามีการตั้งค่าแล้ว (พบไฟล์ .setup)");
-            echo ConsoleColor::YELLOW . "ต้องการรัน setup ใหม่หรือไม่? (y/n) [n]: " . ConsoleColor::RESET;
-            $confirmSetup = strtolower(trim(fgets(STDIN)));
+            
+            $confirmSetup = strtolower($this->promptLine(
+                "ต้องการรัน setup ใหม่หรือไม่? (y/n) [n]: ",
+                ConsoleColor::YELLOW
+            ));
+
             if ($confirmSetup !== 'y' && $confirmSetup !== 'yes') {
                 $this->info("ยกเลิกการรัน setup");
                 return;
@@ -51,37 +55,67 @@ class SetupCommand extends BaseCommand
                     $appName = $detectedAppName;
                     $this->info("ใช้ชื่อแอปพลิเคชันจาก composer.json: {$appName}");
                 } else {
-                    echo ConsoleColor::CYAN . "ชื่อแอปพลิเคชัน (สำหรับแสดงผล เช่น My Bookstore) [My App]: " . ConsoleColor::RESET;
-                    $appName = trim(fgets(STDIN));
+                    
+                    $appName = $this->promptLine(
+                        "ชื่อแอปพลิเคชัน (สำหรับแสดงผล เช่น My Bookstore) [My App]: ",
+                        ConsoleColor::CYAN
+                    );
                     if ($appName === '') {
                         $appName = 'My App';
                     }
                 }
             }
 
-            echo ConsoleColor::CYAN . "เลือกชนิดฐานข้อมูล (1) MySQL/MariaDB (2) SQLite [1]: " . ConsoleColor::RESET;
-            $dbChoice = trim(fgets(STDIN));
+            $dbChoice = $this->promptLine(
+                "เลือกชนิดฐานข้อมูล (1) MySQL/MariaDB (2) SQLite [1]: ",
+                ConsoleColor::CYAN
+            );
             $dbConnection = ($dbChoice === '2') ? 'sqlite' : 'mysql';
 
             if ($dbConnection === 'sqlite') {
+                $dbHost = '';
+                $dbPort = '';
                 $dbName =  'storage/database.sqlite';
                 $dbUser = '';
                 $dbPassword = '';
             } else {
-                echo ConsoleColor::CYAN . "ชื่อ Database [app_db]: " . ConsoleColor::RESET;
-                $dbName = trim(fgets(STDIN));
+                
+                $dbHost = $this->promptLine(
+                    "Database Host [127.0.0.1]: ",
+                    ConsoleColor::CYAN
+                );
+                if ($dbHost === '') {
+                    $dbHost = '127.0.0.1';
+                }
+
+                $dbPort = $this->promptLine(
+                    "Database Port [3306]: ",
+                    ConsoleColor::CYAN
+                );
+                if ($dbPort === '') {
+                    $dbPort = '3306';
+                }
+
+                $dbName = $this->promptLine(
+                    "ชื่อ Database [app_db]: ",
+                    ConsoleColor::CYAN
+                );
                 if ($dbName === '') {
                     $dbName = 'app_db';
                 }
 
-                echo ConsoleColor::CYAN . "Database Username [root]: " . ConsoleColor::RESET;
-                $dbUser = trim(fgets(STDIN));
+                $dbUser = $this->promptLine(
+                    "Database Username [root]: ",
+                    ConsoleColor::CYAN
+                );
                 if ($dbUser === '') {
                     $dbUser = 'root';
                 }
 
-                echo ConsoleColor::CYAN . "Database Password [เว้นว่าง]: " . ConsoleColor::RESET;
-                $dbPassword = trim(fgets(STDIN));
+                $dbPassword = $this->promptLine(
+                    "Database Password [เว้นว่าง]: ",
+                    ConsoleColor::CYAN
+                );
             }
 
             echo "\n";
@@ -90,10 +124,10 @@ class SetupCommand extends BaseCommand
 
             if ($envExists) {
                 $this->info("1. กำลังอัปเดตค่า DB ใน .env...");
-                $this->updateEnvDbValues($dbConnection, $dbName, $dbUser, $dbPassword);
+                $this->updateEnvDbValues($dbConnection, $dbHost, $dbPort, $dbName, $dbUser, $dbPassword);
             } else {
                 $this->info("1. กำลังสร้างไฟล์ .env...");
-                $this->createEnvFile($appName, $dbConnection, $dbName, $dbUser, $dbPassword);
+                $this->createEnvFile($appName, $dbConnection, $dbHost, $dbPort, $dbName, $dbUser, $dbPassword);
             }
 
             $this->info("2. กำลังสร้าง APP_KEY...");
@@ -126,15 +160,20 @@ class SetupCommand extends BaseCommand
         $isSafeFolderName = (bool) preg_match('/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/', $projectName);
 
         if ($isSafeFolderName && $currentFolderName !== $projectName) {
-            echo ConsoleColor::YELLOW . "ต้องการเปลี่ยนชื่อโฟลเดอร์จาก '{$currentFolderName}' เป็น '{$projectName}' หรือไม่? (y/n) [n]: " . ConsoleColor::RESET;
-            $renameAnswer = strtolower(trim(fgets(STDIN)));
+            
+            $renameAnswer = strtolower($this->promptLine(
+                "ต้องการเปลี่ยนชื่อโฟลเดอร์จาก '{$currentFolderName}' เป็น '{$projectName}' หรือไม่? (y/n) [n]: ",
+                ConsoleColor::YELLOW
+            ));
             $shouldRenameFolder = in_array($renameAnswer, ['y', 'yes', 'ใช่'], true);
         } elseif (!$isSafeFolderName) {
             $this->warning("ชื่อโปรเจคมีอักขระที่ไม่เหมาะกับชื่อโฟลเดอร์ จึงจะไม่เปลี่ยนชื่อโฟลเดอร์อัตโนมัติ");
         }
 
-        echo ConsoleColor::CYAN . "คำอธิบายโปรเจค: " . ConsoleColor::RESET;
-        $projectDescription = trim(fgets(STDIN));
+        $projectDescription = $this->promptLine(
+            "คำอธิบายโปรเจค: ",
+            ConsoleColor::CYAN
+        );
 
         $vendorName = $this->promptSlug(
             "Vendor/Company name (เช่น anucha-next-code): ",
@@ -145,49 +184,82 @@ class SetupCommand extends BaseCommand
             $vendorName = 'mycompany';
         }
 
-        echo ConsoleColor::CYAN . "ชื่อแอปพลิเคชัน (สำหรับแสดงผล เช่น My Bookstore): " . ConsoleColor::RESET;
-        $appName = trim(fgets(STDIN));
+        $appName = $this->promptLine(
+            "ชื่อแอปพลิเคชัน (สำหรับแสดงผล เช่น My Bookstore): ",
+            ConsoleColor::CYAN
+        );
         if ($appName === '') {
             $appName = ucwords(str_replace(['-', '_'], ' ', $projectName));
         }
 
-        echo ConsoleColor::CYAN . "เลือกชนิดฐานข้อมูล (1) MySQL/MariaDB (2) SQLite [1]: " . ConsoleColor::RESET;
-        $dbChoice = trim(fgets(STDIN));
+        $dbChoice = $this->promptLine(
+            "เลือกชนิดฐานข้อมูล (1) MySQL/MariaDB (2) SQLite [1]: ",
+            ConsoleColor::CYAN
+        );
         $dbConnection = ($dbChoice === '2') ? 'sqlite' : 'mysql';
 
         if ($dbConnection === 'sqlite') {
+            $dbHost = '';
+            $dbPort = '';
             $dbName =  'storage/database.sqlite';
             $dbUser = '';
             $dbPassword = '';
         } else {
-            echo ConsoleColor::CYAN . "ชื่อ Database (ถ้าไม่ระบุจะใช้ชื่อโปรเจค): " . ConsoleColor::RESET;
-            $dbName = trim(fgets(STDIN));
+            $dbHost = $this->promptLine(
+                "Database Host [127.0.0.1]: ",
+                ConsoleColor::CYAN
+            );
+            if ($dbHost === '') {
+                $dbHost = '127.0.0.1';
+            }
+
+            $dbPort = $this->promptLine(
+                "Database Port [3306]: ",
+                ConsoleColor::CYAN
+            );
+            if ($dbPort === '') {
+                $dbPort = '3306';
+            }
+
+            $dbName = $this->promptLine(
+                "ชื่อ Database (ถ้าไม่ระบุจะใช้ชื่อโปรเจค): ",
+                ConsoleColor::CYAN
+            );
             if ($dbName === '') {
                 $dbName = str_replace(['-', ' '], '_', strtolower($projectName));
             }
 
-            echo ConsoleColor::CYAN . "Database Username [root]: " . ConsoleColor::RESET;
-            $dbUser = trim(fgets(STDIN));
+            $dbUser = $this->promptLine(
+                "Database Username [root]: ",
+                ConsoleColor::CYAN
+            );
             if ($dbUser === '') {
                 $dbUser = 'root';
             }
 
-            echo ConsoleColor::CYAN . "Database Password [เว้นว่าง]: " . ConsoleColor::RESET;
-            $dbPassword = trim(fgets(STDIN));
+            $dbPassword = $this->promptLine(
+                "Database Password [เว้นว่าง]: ",
+                ConsoleColor::CYAN
+            );
         }
 
         echo "\n";
 
-        echo ConsoleColor::YELLOW . "ต้องการจัดการ Git repository หรือไม่? (y/n) [n]: " . ConsoleColor::RESET;
-        $manageGit = strtolower(trim(fgets(STDIN)));
+        $manageGit = strtolower($this->promptLine(
+            'ต้องการจัดการ Git repository หรือไม่ (y/n) [n]: ', 
+            ConsoleColor::CYAN
+        ));
 
         $gitMode = '';
         $gitRemoteUrl = '';
 
         if ($manageGit !== 'y' && $manageGit !== 'yes') {
             if (is_dir($this->path('.git'))) {
-                echo ConsoleColor::YELLOW . "ไม่ตั้งค่า GitHub แต่ลบโฟลเดอร์ .git ทิ้งหรือไม่? (y/n) [n]: " . ConsoleColor::RESET;
-                $removeGitAnswer = strtolower(trim(fgets(STDIN)));
+                
+                $removeGitAnswer = strtolower($this->promptLine(
+                    'ไม่ตั้งค่า GitHub แต่ลบโฟลเดอร์ .git ทิ้งหรือไม่ (y/n) [n]: ',
+                    ConsoleColor::YELLOW
+                ));
                 if ($removeGitAnswer === 'y' || $removeGitAnswer === 'yes' || $removeGitAnswer === 'ใช่') {
                     $this->removeDirectory($this->path('.git'));
                     $this->success("ลบโฟลเดอร์ .git แล้ว (เริ่มใหม่แบบไม่ผูกประวัติเดิม)");
@@ -197,14 +269,18 @@ class SetupCommand extends BaseCommand
             echo ConsoleColor::YELLOW . "\nเลือกวิธีการ:\n" . ConsoleColor::RESET;
             echo ConsoleColor::WHITE . "  1. เปลี่ยน remote URL (เก็บประวัติ commits เดิม)\n" . ConsoleColor::RESET;
             echo ConsoleColor::WHITE . "  2. เริ่ม Git ใหม่ทั้งหมด (ลบประวัติเก่า)\n" . ConsoleColor::RESET;
-            echo ConsoleColor::CYAN . "เลือก (1/2) [1]: " . ConsoleColor::RESET;
-            $gitChoice = trim(fgets(STDIN));
+            $gitChoice = $this->promptLine(
+                'เลือก (1/2) [1]: ',
+                ConsoleColor::CYAN
+            );
 
             $gitMode = ($gitChoice === '2') ? 'reinit' : 'change-remote';
 
             while (true) {
-                echo ConsoleColor::CYAN . "GitHub Repository URL (เช่น https://github.com/yourusername/yourrepo.git): " . ConsoleColor::RESET;
-                $gitRemoteUrl = trim(fgets(STDIN));
+                $gitRemoteUrl = $this->promptLine(
+                    'GitHub Repository URL (เช่น https://github.com/yourusername/yourrepo.git): ',
+                    ConsoleColor::CYAN
+                );
                 if ($gitRemoteUrl === '') {
                     $this->warning("กรุณาระบุ Git remote URL");
                     continue;
@@ -228,7 +304,7 @@ class SetupCommand extends BaseCommand
         }
 
         $this->info("2. กำลังสร้างไฟล์ .env...");
-        $this->createEnvFile($appName, $dbConnection, $dbName, $dbUser, $dbPassword);
+        $this->createEnvFile($appName, $dbConnection, $dbHost, $dbPort, $dbName, $dbUser, $dbPassword);
 
         $this->info("3. กำลังสร้าง APP_KEY...");
         $appKey = $this->generateAppKey();
@@ -272,9 +348,11 @@ class SetupCommand extends BaseCommand
         $step++;
 
         if ($gitRemoteUrl !== '' && is_dir($this->path('.git'))) {
-            echo "\n";
-            echo ConsoleColor::YELLOW . "ต้องการ commit และ push การเปลี่ยนแปลงหรือไม่? (y/n) [y]: " . ConsoleColor::RESET;
-            $shouldCommit = strtolower(trim(fgets(STDIN)));
+            
+            $shouldCommit = strtolower($this->promptLine(
+                'ต้องการ commit และ push การเปลี่ยนแปลงหรือไม่? (y/n) [y]: ',
+                ConsoleColor::YELLOW
+            ));
 
             if ($shouldCommit !== 'n' && $shouldCommit !== 'no') {
                 $this->info("{$step}. กำลัง commit และ push...");
@@ -294,7 +372,6 @@ class SetupCommand extends BaseCommand
         echo ConsoleColor::WHITE . "  DB Connection: " . ConsoleColor::CYAN . $dbConnection . ConsoleColor::RESET . "\n";
         echo ConsoleColor::WHITE . "  Database: " . ConsoleColor::CYAN . $dbName . ConsoleColor::RESET . "\n";
         echo ConsoleColor::WHITE . "  APP_KEY: " . ConsoleColor::CYAN . $appKey . ConsoleColor::RESET . "\n";
-        echo "\n";
 
         if ($shouldRenameFolder) {
             $parentDir = dirname($currentFolderPath);
@@ -389,7 +466,7 @@ class SetupCommand extends BaseCommand
         @file_put_contents($markerPath, $content);
     }
 
-    private function createEnvFile(string $appName, string $dbConnection, string $dbName, string $dbUser, string $dbPassword): void
+    private function createEnvFile(string $appName, string $dbConnection, string $dbHost, string $dbPort, string $dbName, string $dbUser, string $dbPassword): void
     {
         $envExample = $this->path('.env.example');
         $envFile = $this->path('.env');
@@ -400,13 +477,25 @@ class SetupCommand extends BaseCommand
         }
 
         $content = file_get_contents($envExample);
-        $content = preg_replace('/APP_NAME=.*/', 'APP_NAME="' . $appName . '"', $content);
-        $content = preg_replace('/DB_CONNECTION=.*/', 'DB_CONNECTION=' . $dbConnection, $content);
-        $content = preg_replace('/DB_DATABASE=.*/', 'DB_DATABASE=' . $dbName, $content);
-        $content = preg_replace('/DB_USERNAME=.*/', 'DB_USERNAME=' . $dbUser, $content);
-        $content = preg_replace('/DB_PASSWORD=.*/', 'DB_PASSWORD=' . $dbPassword, $content);
+        if ($content === false) {
+            $this->error("ไม่สามารถอ่านไฟล์ .env.example ได้");
+            return;
+        }
 
-        file_put_contents($envFile, $content);
+        $safeAppName = str_replace(['\\', '"'], ['\\\\', '\\"'], $appName);
+
+        $content = $this->upsertEnvValue($content, 'APP_NAME', '"' . $safeAppName . '"');
+        $content = $this->upsertEnvValue($content, 'DB_CONNECTION', $dbConnection);
+        $content = $this->upsertEnvValue($content, 'DB_HOST', $dbHost);
+        $content = $this->upsertEnvValue($content, 'DB_PORT', $dbPort);
+        $content = $this->upsertEnvValue($content, 'DB_DATABASE', $dbName);
+        $content = $this->upsertEnvValue($content, 'DB_USERNAME', $dbUser);
+        $content = $this->upsertEnvValue($content, 'DB_PASSWORD', $dbPassword);
+
+        if (file_put_contents($envFile, $content) === false) {
+            $this->error("ไม่สามารถเขียนไฟล์ .env ได้");
+            return;
+        }
 
         $this->success("สร้างไฟล์ .env แล้ว");
     }
@@ -416,7 +505,7 @@ class SetupCommand extends BaseCommand
         return file_exists($this->path('.env'));
     }
 
-    private function updateEnvDbValues(string $dbConnection, string $dbName, string $dbUser, string $dbPassword): void
+    private function updateEnvDbValues(string $dbConnection, string $dbHost, string $dbPort, string $dbName, string $dbUser, string $dbPassword): void
     {
         $envFile = $this->path('.env');
 
@@ -432,6 +521,8 @@ class SetupCommand extends BaseCommand
         }
 
         $content = $this->upsertEnvValue($content, 'DB_CONNECTION', $dbConnection);
+        $content = $this->upsertEnvValue($content, 'DB_HOST', $dbHost);
+        $content = $this->upsertEnvValue($content, 'DB_PORT', $dbPort);
         $content = $this->upsertEnvValue($content, 'DB_DATABASE', $dbName);
         $content = $this->upsertEnvValue($content, 'DB_USERNAME', $dbUser);
         $content = $this->upsertEnvValue($content, 'DB_PASSWORD', $dbPassword);
@@ -468,9 +559,17 @@ class SetupCommand extends BaseCommand
         }
 
         $content = file_get_contents($envFile);
-        $content = preg_replace('/APP_KEY=.*/', 'APP_KEY=' . $key, $content);
+        if ($content === false) {
+            $this->error("ไม่สามารถอ่านไฟล์ .env ได้");
+            return;
+        }
 
-        file_put_contents($envFile, $content);
+        $content = $this->upsertEnvValue($content, 'APP_KEY', $key);
+
+        if (file_put_contents($envFile, $content) === false) {
+            $this->error("ไม่สามารถเขียนไฟล์ .env ได้");
+            return;
+        }
 
         $this->success("สร้าง APP_KEY แล้ว");
     }
@@ -789,7 +888,7 @@ EOT;
             $input = trim(fgets(STDIN) ?: '');
 
             if ($input === '') {
-                $this->warning("กรุณาระบุ{$fieldName} ห้ามเว้นว่าง");
+                $this->warning("กรุณาระบุ {$fieldName} ห้ามเว้นว่าง");
                 continue;
             }
 
@@ -805,13 +904,28 @@ EOT;
             // ตรวจสอบรูปแบบ Slug
             if (!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', $value)) {
                 $this->warning(
-                    "รูปแบบ{$fieldName}ไม่ถูกต้อง อนุญาตเฉพาะ a-z, 0-9 และขีดกลาง (-)"
+                    "รูปแบบ {$fieldName} ไม่ถูกต้อง อนุญาตเฉพาะ a-z, 0-9 และขีดกลาง (-)"
                 );
                 continue;
             }
 
             return $value;
         }
+    }
+
+    /**
+     * รับข้อมูลจากผู้ใช้แบบบรรทัดเดียว
+     *
+     * @param string $prompt ข้อความแจ้งผู้ใช้
+     * @param string $color สีข้อความ (ค่าเริ่มต้น: ConsoleColor::CYAN)
+     * @return string ข้อมูลที่ผู้ใช้กรอก
+     */
+    private function promptLine(string $prompt, string $color = ConsoleColor::CYAN): string
+    {
+        echo $color . $prompt . ConsoleColor::RESET;
+        $line = fgets(STDIN);
+
+        return $line === false ? '' : trim($line);
     }
 
 }

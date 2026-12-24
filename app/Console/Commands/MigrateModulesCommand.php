@@ -41,6 +41,5 @@ class MigrateModulesCommand extends BaseCommand
 
         echo "\n";
         $this->info("วิธีใช้: php console migrate --path=<module>");
-        echo "\n";
     }
 }

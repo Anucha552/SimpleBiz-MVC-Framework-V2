@@ -45,15 +45,13 @@ class KeyGenerateCommand extends BaseCommand
 
             echo "\n";
             $this->success("สร้าง APP_KEY ใหม่สำเร็จ!");
-            echo ConsoleColor::CYAN . "APP_KEY: " . ConsoleColor::WHITE . $key . ConsoleColor::RESET . "\n\n";
-            echo "\n";
+            echo ConsoleColor::CYAN . "APP_KEY: " . ConsoleColor::WHITE . $key . ConsoleColor::RESET;
         } catch (\Exception $e) {
             echo "\n";
             echo "┌─ Generate Key Error ────────────────────────────────┐\n";
             $this->error("เกิดข้อผิดพลาด: " . $e->getMessage());
             $this->warning("[TIP] คำแนะนำ: ตรวจสอบสิทธิ์การเขียนไฟล์ .env");
             echo "└────────────────────────────────────────────────────┘\n";
-            echo "\n";
         }
     }
 }

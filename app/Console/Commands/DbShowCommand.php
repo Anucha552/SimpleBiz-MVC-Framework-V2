@@ -44,7 +44,7 @@ class DbShowCommand extends BaseCommand
             }
 
             echo str_repeat("─", 50) . "\n";
-            $this->success("แสดงรายการตารางเรียบร้อยแล้ว \n");
+            $this->success("แสดงรายการตารางเรียบร้อยแล้ว");
         } catch (\Exception $e) {
             echo "\n";
             echo "┌─ Database Connection Error ─────────────────────────┐\n";

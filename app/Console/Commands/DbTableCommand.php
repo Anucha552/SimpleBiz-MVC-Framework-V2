@@ -115,8 +115,7 @@ class DbTableCommand extends BaseCommand
                 echo str_repeat("─", 90) . "\n";
             }
 
-            echo "\n";
-            $this->success("แสดงโครงสร้างตารางเรียบร้อยแล้ว \n");
+            $this->success("แสดงโครงสร้างตารางเรียบร้อยแล้ว");
         } catch (\Exception $e) {
             $this->error("เกิดข้อผิดพลาด: " . $e->getMessage() . "\n");
             exit(1);

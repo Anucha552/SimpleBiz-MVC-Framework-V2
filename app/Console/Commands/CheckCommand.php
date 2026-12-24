@@ -15,7 +15,7 @@ class CheckCommand extends BaseCommand
 
     protected function execute(array $args): void
     {
-        echo ConsoleColor::CYAN . ConsoleColor::BOLD . "\n[CHECK] SimpleBiz Framework - ตรวจสอบสภาพแวดล้อม\n" . ConsoleColor::RESET;
+        echo ConsoleColor::CYAN . ConsoleColor::BOLD . "[CHECK] SimpleBiz Framework - ตรวจสอบสภาพแวดล้อม\n" . ConsoleColor::RESET;
         echo ConsoleColor::WHITE . "กำลังตรวจสอบความพร้อมของระบบ...\n" . ConsoleColor::RESET;
         echo "\n";
 
@@ -252,6 +252,5 @@ class CheckCommand extends BaseCommand
         }
 
         echo ConsoleColor::GREEN . "[READY] ระบบพร้อมใช้งานทั้งหมด!\n" . ConsoleColor::RESET;
-        echo "\n";
     }
 }
