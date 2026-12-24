@@ -109,8 +109,10 @@ class SetupCommand extends BaseCommand
             return;
         }
 
-        echo ConsoleColor::CYAN . "ชื่อโปรเจค (เช่น mybookstore, restaurant-ordering): " . ConsoleColor::RESET;
-        $projectName = trim(fgets(STDIN));
+        $projectName = $this->promptSlug(
+            "ชื่อโปรเจค (เช่น mybookstore, restaurant-ordering): ",
+            "ชื่อโปรเจค"
+        );
 
         if ($projectName === '') {
             $this->error("กรุณาระบุชื่อโปรเจค!");
@@ -134,8 +136,11 @@ class SetupCommand extends BaseCommand
         echo ConsoleColor::CYAN . "คำอธิบายโปรเจค: " . ConsoleColor::RESET;
         $projectDescription = trim(fgets(STDIN));
 
-        echo ConsoleColor::CYAN . "Vendor/Company name (เช่น mycompany): " . ConsoleColor::RESET;
-        $vendorName = trim(fgets(STDIN));
+        $vendorName = $this->promptSlug(
+            "Vendor/Company name (เช่น anucha-next-code): ",
+            "Vendor/Company name"
+        );
+        
         if ($vendorName === '') {
             $vendorName = 'mycompany';
         }
@@ -765,4 +770,48 @@ EOT;
             $this->info("    คุณสามารถ push เองภายหลังด้วย: git push -u origin main");
         }
     }
+    
+    /**
+     * รับชื่อและแปลงเป็น Slug สำหรับ Composer Package
+     *
+     * - บังคับกรอกข้อมูล ห้ามเว้นว่าง
+     * - แปลงตัวอักษรเป็นตัวพิมพ์เล็ก
+     * - แทนที่ช่องว่างด้วยเครื่องหมาย -
+     * - ตัดเครื่องหมาย - ที่อยู่หัวและท้าย
+     * - อนุญาตเฉพาะ a-z, 0-9 และ -
+     * - ไม่อนุญาตเครื่องหมาย - ซ้ำกัน
+     */
+    private function promptSlug(string $prompt, string $fieldName): string
+    {
+        while (true) {
+            echo ConsoleColor::CYAN . $prompt . ConsoleColor::RESET;
+
+            $input = trim(fgets(STDIN) ?: '');
+
+            if ($input === '') {
+                $this->warning("กรุณาระบุ{$fieldName} ห้ามเว้นว่าง");
+                continue;
+            }
+
+            // แปลงเป็นตัวพิมพ์เล็ก
+            $value = strtolower($input);
+
+            // แทนที่ช่องว่างด้วย -
+            $value = preg_replace('/\s+/', '-', $value) ?? $value;
+
+            // ตัด - ที่อยู่หัวและท้าย
+            $value = trim($value, '-');
+
+            // ตรวจสอบรูปแบบ Slug
+            if (!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', $value)) {
+                $this->warning(
+                    "รูปแบบ{$fieldName}ไม่ถูกต้อง อนุญาตเฉพาะ a-z, 0-9 และขีดกลาง (-)"
+                );
+                continue;
+            }
+
+            return $value;
+        }
+    }
+
 }
