@@ -65,6 +65,5 @@ class MigrateResetCommand extends BaseCommand
         }
 
         $this->success("Reset migrations เรียบร้อยแล้ว (rollback {$totalRolledBack} migrations)");
-        echo "\n";
     }
 }

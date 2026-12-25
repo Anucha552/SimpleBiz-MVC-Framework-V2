@@ -44,6 +44,5 @@ class OptimizeCommand extends BaseCommand
         echo "\n";
         $this->success("เพิ่มประสิทธิภาพแอปพลิเคชันเรียบร้อย!");
         $this->info("แอปพลิเคชันพร้อมสำหรับ production");
-        echo "\n";
     }
 }

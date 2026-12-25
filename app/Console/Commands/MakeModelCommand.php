@@ -16,6 +16,11 @@ class MakeModelCommand extends BaseCommand
         return 'make:model';
     }
 
+    public function aliases(): array
+    {
+        return ['m:model'];
+    }
+
     protected function execute(array $args): void
     {
         if (empty($args)) {
@@ -46,14 +51,13 @@ class MakeModelCommand extends BaseCommand
             }
 
             $this->success("สร้าง Model สำเร็จ: app/Models/{$name}.php");
-            echo "\n";
+
         } catch (\Exception $e) {
             echo "\n";
             echo "┌─ Create Model Error ────────────────────────────────┐\n";
             $this->error("เกิดข้อผิดพลาด: " . $e->getMessage());
             $this->warning("[TIP] คำแนะนำ: ตรวจสอบสิทธิ์การเขียนไฟล์");
             echo "└────────────────────────────────────────────────────┘\n";
-            echo "\n";
         }
     }
 

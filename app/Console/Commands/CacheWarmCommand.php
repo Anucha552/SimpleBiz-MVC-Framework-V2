@@ -34,6 +34,11 @@ class CacheWarmCommand extends BaseCommand
         return 'cache:warm';
     }
 
+    public function aliases(): array
+    {
+        return ['c:warm'];
+    }
+
     /**
      * ประมวลผลคำสั่งเพื่อเตรียม cache ของแอปพลิเคชัน
      * จุดประสงค์: รับอาร์กิวเมนต์จาก CLI และบริบท context เพื่อดำเนินการตามคำสั่งที่กำหนด โดยจะทำการสร้างไฟล์ cache สำหรับ routes และ config เพื่อเพิ่มประสิทธิภาพในการโหลดข้อมูลในครั้งถัดไปที่แอปพลิเคชันถูกเรียกใช้
@@ -122,6 +127,5 @@ class CacheWarmCommand extends BaseCommand
         );
 
         $this->success("เตรียม cache เรียบร้อยแล้ว");
-        echo "\n";
     }
 }

@@ -19,7 +19,7 @@ class MigrateBatchCommand extends BaseCommand
 
     public function aliases(): array
     {
-        return ['m:batches', 'm:batch'];
+        return ['m:b'];
     }
 
     protected function execute(array $args): void
@@ -42,7 +42,5 @@ class MigrateBatchCommand extends BaseCommand
         } catch (\Exception $e) {
             $this->error("เกิดข้อผิดพลาด: " . $e->getMessage());
         }
-
-        echo "\n";
     }
 }

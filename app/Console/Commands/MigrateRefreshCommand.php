@@ -61,6 +61,5 @@ class MigrateRefreshCommand extends BaseCommand
 
         echo "\n";
         $this->success("Refresh migrations เรียบร้อยแล้ว" . ($seed ? " (รวม seeding)" : ""));
-        echo "\n";
     }
 }

@@ -15,6 +15,11 @@ class SeedShowCommand extends BaseCommand
         return 'seed:show';
     }
 
+    public function aliases(): array
+    {
+        return ['s:show'];
+    }
+
     protected function execute(array $args): void
     {
         // ตรวจสอบการเชื่อมต่อฐานข้อมูลก่อนดำเนินการ
@@ -45,7 +50,5 @@ class SeedShowCommand extends BaseCommand
             $seederName = basename($file, '.php');
             $this->info("  " . ($i + 1) . ". Seeder: {$seederName}");
         }
-
-        echo "\n";
     }
 }

@@ -18,6 +18,11 @@ class LogShowCommand extends BaseCommand
         return 'log:show';
     }
 
+    public function aliases(): array
+    {
+        return ['l:show'];
+    }
+
     protected function execute(array $args): void
     {
         $logRoot = $this->path('storage/logs');
@@ -58,7 +63,6 @@ class LogShowCommand extends BaseCommand
 
         echo str_repeat('─', 80) . "\n";
         $this->success("เสร็จสิ้น");
-        echo "\n";
     }
 
     private function resolveLogPath(string $logRoot, string $requested): string

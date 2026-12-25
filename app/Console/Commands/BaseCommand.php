@@ -30,7 +30,7 @@ abstract class BaseCommand implements CommandInterface
      * }
      * ```
      * 
-     * @return string ชื่อของคำสั่ง
+     * @return array|string ชื่อของคำสั่ง
      */
     public function aliases(): array
     {

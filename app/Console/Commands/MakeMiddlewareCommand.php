@@ -16,6 +16,11 @@ class MakeMiddlewareCommand extends BaseCommand
         return 'make:middleware';
     }
 
+    public function aliases(): array
+    {
+        return ['m:middleware'];
+    }
+
     protected function execute(array $args): void
     {
         if (empty($args)) {
@@ -48,14 +53,13 @@ class MakeMiddlewareCommand extends BaseCommand
             }
 
             $this->success("สร้าง Middleware สำเร็จ: app/Middleware/{$name}.php");
-            echo "\n";
+        
         } catch (\Exception $e) {
             echo "\n";
             echo "┌─ Create Middleware Error ───────────────────────────┐\n";
             $this->error("เกิดข้อผิดพลาด: " . $e->getMessage());
             $this->warning("[TIP] คำแนะนำ: ตรวจสอบสิทธิ์การเขียนไฟล์");
             echo "└────────────────────────────────────────────────────┘\n";
-            echo "\n";
         }
     }
 

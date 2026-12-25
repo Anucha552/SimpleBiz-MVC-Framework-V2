@@ -18,6 +18,11 @@ class LogClearCommand extends BaseCommand
         return 'log:clear';
     }
 
+    public function aliases(): array
+    {
+        return ['l:clear'];
+    }
+
     protected function execute(array $args): void
     {
         $logRoot = $this->path('storage/logs');

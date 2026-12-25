@@ -48,7 +48,5 @@ class MigrateStatusCommand extends BaseCommand
             $this->error("เกิดข้อผิดพลาด: " . $e->getMessage());
             exit(1);
         }
-        
-        echo "\n";
     }
 }

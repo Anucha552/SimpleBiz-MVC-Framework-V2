@@ -16,6 +16,11 @@ class MakeSeederCommand extends BaseCommand
         return 'make:seeder';
     }
 
+    public function aliases(): array
+    {
+        return ['m:seeder'];
+    }
+
     protected function execute(array $args): void
     {
         if (empty($args)) {
@@ -42,8 +47,6 @@ class MakeSeederCommand extends BaseCommand
         $this->success("สร้าง Seeder สำเร็จ: database/seeders/{$name}.php");
 
         $this->ensureDatabaseSeederExists($name);
-
-        echo "\n";
     }
 
     /**

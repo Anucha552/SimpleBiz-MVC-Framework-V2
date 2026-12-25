@@ -16,6 +16,11 @@ class ConfigCacheCommand extends BaseCommand
         return 'config:cache';
     }
 
+    public function aliases(): array
+    {
+        return ['c:config'];
+    }
+
     protected function execute(array $args): void
     {
         $this->info("กำลัง cache configuration files...");
@@ -44,6 +49,6 @@ class ConfigCacheCommand extends BaseCommand
         );
 
         $this->success("Cache config files เรียบร้อยแล้ว");
-        echo "\n";
+
     }
 }

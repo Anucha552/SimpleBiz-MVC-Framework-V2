@@ -36,11 +36,10 @@ class MigrateFreshCommand extends BaseCommand
             echo ConsoleColor::RED . "[WARNING] จะลบข้อมูลทั้งหมดในฐานข้อมูล!" . ConsoleColor::RESET . "\n\n";
 
             if (!$this->hasForceFlag($args)) {
-                if (!$this->confirm("คุณแน่ใจหรือไม่ว่าต้องการลบข้อมูลทั้งหมด?")) {
+                if (!$this->confirm("คุณแน่ใจหรือไม่ว่าต้องการลบข้อมูลทั้งหมด")) {
                     $this->warning("ยกเลิกการทำงาน");
                     return;
                 }
-                echo "\n";
             }
 
             $this->info("กำลัง refresh database...");
@@ -49,10 +48,8 @@ class MigrateFreshCommand extends BaseCommand
             $result = $runner->fresh();
             echo "\n";
             $this->success($result['message']);
-            echo "\n";
         } catch (\Exception $e) {
             $this->error("เกิดข้อผิดพลาด: " . $e->getMessage());
-            echo "\n";
             exit(1);
         }
     }

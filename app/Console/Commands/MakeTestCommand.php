@@ -16,6 +16,11 @@ class MakeTestCommand extends BaseCommand
         return 'make:test';
     }
 
+    public function aliases(): array
+    {
+        return ['m:test'];
+    }
+
     protected function execute(array $args): void
     {
         if (empty($args)) {
@@ -63,10 +68,9 @@ class MakeTestCommand extends BaseCommand
             $this->info("รันคำสั่งนี้เพื่อทดสอบ:");
             $this->info("  php console test tests/{$type}/{$name}.php");
             $this->info("  php console test --filter {$name}");
-            echo "\n";
+           
         } catch (\Exception $e) {
             $this->error("เกิดข้อผิดพลาด: " . $e->getMessage());
-            echo "\n";
         }
     }
 

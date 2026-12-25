@@ -127,7 +127,6 @@ class SeedCommand extends BaseCommand
             } else {
                 $this->success("รัน seed สำเร็จ {$ran} ไฟล์");
             }
-            echo "\n";
         } catch (\Exception $e) {
             $this->error("เกิดข้อผิดพลาด: " . $e->getMessage());
             $this->error("ไฟล์: " . $e->getFile());

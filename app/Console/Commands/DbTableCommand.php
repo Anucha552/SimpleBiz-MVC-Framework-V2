@@ -14,6 +14,11 @@ class DbTableCommand extends BaseCommand
         return 'db:table';
     }
 
+    public function aliases(): array
+    {
+        return ['d:t'];
+    }
+
     protected function execute(array $args): void
     {
         if (empty($args[0])) {

@@ -16,6 +16,11 @@ class OptimizeClearCommand extends BaseCommand
         return 'optimize:clear';
     }
 
+    public function aliases(): array
+    {
+        return ['o:clear'];
+    }
+
     protected function execute(array $args): void
     {
         // ถามก่อนว่าผู้ใช้ต้องการลบ optimization caches จริงหรือไม่ เพื่อป้องกันการลบโดยไม่ได้ตั้งใจ
@@ -29,6 +34,5 @@ class OptimizeClearCommand extends BaseCommand
         $clear = new CacheClearCommand();
         $clear->handle([], $this->context);
         $this->success("ลบ optimization caches เรียบร้อยแล้ว");
-        echo "\n";
     }
 }

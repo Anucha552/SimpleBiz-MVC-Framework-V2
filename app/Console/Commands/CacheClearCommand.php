@@ -48,7 +48,7 @@ class CacheClearCommand extends BaseCommand
      */
     public function aliases(): array
     {
-        return ['c:c'];
+        return ['c:clear'];
     }
 
     /**
@@ -61,7 +61,6 @@ class CacheClearCommand extends BaseCommand
      * }
      * ```
      * @param string[] $args อาร์กิวเมนต์ที่ได้รับจาก CLI
-     * @param ConsoleContext $context บริบทต่างๆ ที่จำเป็นสำหรับการรันคำสั่ง CLI
      * @return void ไม่มีค่าที่ส่งกลับ แต่จะทำการประมวลผลคำสั่งตามอาร์กิวเมนต์และบริบทที่ได้รับ
      */
     protected function execute(array $args): void
@@ -96,10 +95,9 @@ class CacheClearCommand extends BaseCommand
                 }
 
                 $this->success("ลบ cache สำเร็จ! ({$deletedFiles} ไฟล์, {$deletedDirs} โฟลเดอร์)");
-                echo "\n";
+
             } else {
                 $this->warning("ไม่พบโฟลเดอร์ cache");
-                echo "\n";
             }
         } catch (\Exception $e) {
             echo "\n";
@@ -108,7 +106,6 @@ class CacheClearCommand extends BaseCommand
             $this->error("ไฟล์: " . $e->getFile());
             $this->error("บรรทัด: " . $e->getLine());
             echo "└────────────────────────────────────────────────────┘\n";
-            echo "\n";
         }
     }
 }

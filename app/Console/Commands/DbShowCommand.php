@@ -15,6 +15,11 @@ class DbShowCommand extends BaseCommand
         return 'db:show';
     }
 
+    public function aliases(): array
+    {
+        return ['d:s'];
+    }
+
     protected function execute(array $args): void
     {
         $this->info("กำลังแสดงรายการตารางในฐานข้อมูล...");

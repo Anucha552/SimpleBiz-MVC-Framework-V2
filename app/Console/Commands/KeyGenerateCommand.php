@@ -18,6 +18,11 @@ class KeyGenerateCommand extends BaseCommand
         return 'key:generate';
     }
 
+    public function aliases(): array
+    {
+        return ['k:g'];
+    }
+
     protected function execute(array $args): void
     {
         $this->info("กำลังสร้าง APP_KEY ใหม่...");
@@ -45,7 +50,7 @@ class KeyGenerateCommand extends BaseCommand
 
             echo "\n";
             $this->success("สร้าง APP_KEY ใหม่สำเร็จ!");
-            echo ConsoleColor::CYAN . "APP_KEY: " . ConsoleColor::WHITE . $key . ConsoleColor::RESET;
+            echo ConsoleColor::CYAN . "APP_KEY: " . ConsoleColor::WHITE . $key . ConsoleColor::RESET . "\n";
         } catch (\Exception $e) {
             echo "\n";
             echo "┌─ Generate Key Error ────────────────────────────────┐\n";

@@ -18,6 +18,11 @@ class MakeControllerCommand extends BaseCommand
         return 'make:controller';
     }
 
+    public function aliases(): array
+    {
+        return ['m:controller'];
+    }
+
     protected function execute(array $args): void
     {
         if (empty($args)) {
@@ -71,15 +76,14 @@ class MakeControllerCommand extends BaseCommand
             }
 
             echo "\n";
-            $this->success("สร้าง Controller สำเร็จ: app/Controllers/{$apiOrWeb}/{$name}.php \n");
- 
+            $this->success("สร้าง Controller สำเร็จ: app/Controllers/{$apiOrWeb}/{$name}.php");
+
         } catch (\Exception $e) {
             echo "\n";
             echo "┌─ Create Controller Error ───────────────────────────┐\n";
             $this->error("เกิดข้อผิดพลาด: " . $e->getMessage());
             $this->warning("[TIP] คำแนะนำ: ตรวจสอบสิทธิ์การเขียนไฟล์");
             echo "└────────────────────────────────────────────────────┘\n";
-            echo "\n";
         }
     }
 

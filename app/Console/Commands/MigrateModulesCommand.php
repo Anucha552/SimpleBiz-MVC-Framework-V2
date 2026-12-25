@@ -18,6 +18,11 @@ class MigrateModulesCommand extends BaseCommand
         return 'migrate:modules';
     }
 
+    public function aliases(): array
+    {
+        return ['m:modules'];
+    }
+
     protected function execute(array $args): void
     {
         echo ConsoleColor::CYAN . ConsoleColor::BOLD . "Modules ที่มี" . ConsoleColor::RESET . "\n";

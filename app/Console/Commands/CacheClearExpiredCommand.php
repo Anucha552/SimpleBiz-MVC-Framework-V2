@@ -31,7 +31,7 @@ class CacheClearExpiredCommand extends BaseCommand
      */
     public function aliases(): array
     {
-        return ['c:ce'];
+        return ['c:clear-expired'];
     }
 
     /**
@@ -44,7 +44,7 @@ class CacheClearExpiredCommand extends BaseCommand
         try {
             $deleted = Cache::clearExpired();
             $this->success("ลบ cache ที่หมดอายุสำเร็จ! ({$deleted} ไฟล์)");
-            echo "\n";
+
         } catch (\Throwable $e) {
             echo "\n";
             echo "┌─ Cache Clear Expired Error ────────────────────────┐\n";
@@ -52,7 +52,6 @@ class CacheClearExpiredCommand extends BaseCommand
             $this->error('ไฟล์: ' . $e->getFile());
             $this->error('บรรทัด: ' . $e->getLine());
             echo "└───────────────────────────────────────────────────┘\n";
-            echo "\n";
         }
     }
 }

@@ -29,7 +29,7 @@ class LogPruneCommand extends BaseCommand
      */
     public function aliases(): array
     {
-        return ['log:cleanup'];
+        return ['l:prune'];
     }
 
     protected function execute(array $args): void
@@ -57,7 +57,7 @@ class LogPruneCommand extends BaseCommand
         }
 
         $this->success("ลบไฟล์ล็อกตาม retention สำเร็จ ({$deleted} files)");
-        echo "\n";
+
     }
 
     private function resolveLogPath(string $logRoot, string $requested): string

@@ -20,16 +20,11 @@ class MigrateCommand extends BaseCommand
         return 'migrate';
     }
 
-    public function aliases(): array
-    {
-        return ['m'];
-    }
-
     protected function execute(array $args): void
     {
         try {
             $runner = new MigrationRunner();
-
+        
             $modulePath = null;
             foreach ($args as $arg) {
                 if (strpos($arg, '--path=') === 0) {
@@ -43,12 +38,11 @@ class MigrateCommand extends BaseCommand
             }
 
             $this->info("กำลังรัน migrations...");
-            echo ConsoleColor::WHITE . "-------------------" . ConsoleColor::RESET . "\n";
+            echo ConsoleColor::WHITE . "------------------------" . ConsoleColor::RESET . "\n";
 
             $result = $runner->run();
             echo "\n";
-            $this->success($result['message'] . "\n");
-            echo "\n";
+            $this->success($result['message']);
         } catch (\Exception $e) {
             echo "\n";
             echo "┌─ Console Error ─────────────────────────────────────┐\n";
@@ -56,7 +50,6 @@ class MigrateCommand extends BaseCommand
             $this->error("ไฟล์: " . $e->getFile());
             $this->error("บรรทัด: " . $e->getLine());
             echo "└──────────────────────────────────────────────────────┘\n";
-            echo "\n";
 
             try {
                 (new Logger())->error('Console command error', [

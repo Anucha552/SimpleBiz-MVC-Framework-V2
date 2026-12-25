@@ -42,7 +42,6 @@ class MigrateRollbackCommand extends BaseCommand
             $result = $runner->rollback($steps);
             echo "\n";
             $this->success($result['message']);
-            echo "\n";
         } catch (\Exception $e) {
             echo "\n";
             echo "┌─ Rollback Error ────────────────────────────────────┐\n";
@@ -50,7 +49,6 @@ class MigrateRollbackCommand extends BaseCommand
             $this->error("ไฟล์: " . $e->getFile());
             $this->error("บรรทัด: " . $e->getLine());
             echo "└──────────────────────────────────────────────────────┘\n";
-            echo "\n";
 
             try {
                 (new Logger())->error('Rollback error', [

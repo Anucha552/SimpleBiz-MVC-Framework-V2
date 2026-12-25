@@ -28,6 +28,11 @@ class LogTailCommand extends BaseCommand
         return 'log:tail';
     }
 
+    public function aliases(): array
+    {
+        return ['l:tail'];
+    }
+
     protected function execute(array $args): void
     {
         $lines = isset($args[0]) && is_numeric($args[0]) ? (int) $args[0] : 50;
@@ -68,7 +73,6 @@ class LogTailCommand extends BaseCommand
 
         echo str_repeat("─", 80) . "\n";
         $this->success("แสดง logs เรียบร้อยแล้ว");
-        echo "\n";
     }
 
     private function resolveLogFile(string $logRoot, string $requested): string
