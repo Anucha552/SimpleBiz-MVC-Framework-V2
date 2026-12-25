@@ -1,30 +1,38 @@
 {
     "name": "simplebiz/simplebiz-mvc-framework-v2",
-    "description": "Test project",
-    "type": "project",
+    "description": "A lightweight PHP MVC framework with RESTful API, middleware, authentication, and database management."
+    "type": "library",
     "license": "MIT",
     "keywords": [
+        "php",
         "mvc",
         "framework",
-        "php",
-        "e-commerce",
-        "shopping-cart",
+        "simplebiz",
         "restful-api",
-        "psr-4",
+        "api",
         "router",
         "middleware",
-        "thai"
-    ],
-    "homepage": "https://github.com/simplebiz/mvc-framework-v2",
+        "authentication",
+        "authorization",
+        "csrf",
+        "cors",
+        "rate-limiting",
+        "mysql",
+        "sqlite",
+        "composer",
+        "e-commerce"
+    ]
+    "homepage": "https://github.com/Anucha552/SimpleBiz-MVC-Framework-V2",
     "support": {
-        "issues": "https://github.com/simplebiz/mvc-framework-v2/issues",
-        "source": "https://github.com/simplebiz/mvc-framework-v2"
+        "issues": "https://github.com/Anucha552/SimpleBiz-MVC-Framework-V2/issues",
+        "source": "https://github.com/Anucha552/SimpleBiz-MVC-Framework-V2"
     },
     "authors": [
         {
             "name": "Mr. Anucha Khemthong  (SimpleBiz)",
             "email": "anuchahaha5@gmail.com",
             "homepage": "https://anucha552.github.io/my-portfolio/"
+            "role": "Developer"
         }
     ],
     "require": {
