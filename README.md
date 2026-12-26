@@ -127,13 +127,7 @@ php console setup
 
 คำสั่งจะถามชื่อโปรเจกต์ ชื่อแอป และการเชื่อมต่อฐานข้อมูล จากนั้นสร้าง `.env` และ `APP_KEY` พร้อมอัปเดตข้อมูลโปรเจกต์ใน `composer.json` และ README โดยจะเรียก `composer update` และตรวจระบบด้วย `php console check` ให้อัตโนมัติ
 
-> `setup` ต้องใช้ `vendor/autoload.php` จึงต้องรัน `composer install` ในขั้นตอนก่อนหน้า ค่าเริ่มต้นของ wizard คือ MySQL/MariaDB; หากใช้ SQLite ให้เลือกตัวเลือก 2 หากเลือก MySQL/MariaDB ให้เตรียมฐานข้อมูลและ credentials ให้พร้อมก่อน setup เพราะคำสั่งนี้ตั้งค่า connection แต่ไม่ได้สร้างฐานข้อมูลให้
-
-หากต้องการตั้งค่าเองแทน wizard ให้คัดลอก `.env.example` เป็น `.env` แล้วแก้ค่าที่จำเป็น จากนั้นสร้าง key ด้วยคำสั่ง:
-```bash
-cp .env.example .env
-php console key:generate
-```
+> `setup` ต้องใช้ `vendor/autoload.php` จึงต้องรัน `composer install` ในขั้นตอนก่อนหน้า ค่าเริ่มต้นของ wizard คือ MySQL/MariaDB หากใช้ SQLite ให้เลือกตัวเลือก 2 หากเลือก MySQL/MariaDB ให้เตรียมฐานข้อมูลและ credentials ให้พร้อมก่อน setup เพราะคำสั่งนี้ตั้งค่า connection แต่ไม่ได้สร้างฐานข้อมูลให้
 
 ### 3. ตั้งค่าฐานข้อมูล
 ```bash
@@ -331,7 +325,10 @@ $router->post('/api/products', $apiBasePath . 'ProductApiController@store', [
 
 ```bash
 # ดูคำสั่งที่มี
-php console
+php console help
+
+# ดูวิธีใช้งานแต่ละคำสั่ง
+php console help setup
 
 # ตั้งค่าโปรเจกต์และตรวจระบบอัตโนมัติเมื่อ setup เสร็จ
 php console setup
