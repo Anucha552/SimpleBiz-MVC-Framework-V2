@@ -28,4 +28,5 @@ return [
         array_map('trim', env('APP_TRUSTED_PROXIES', [], 'array')),
         'strlen'
     )),
+    'mode' => env('APP_MODE', 'hybrid', 'string') 
 ];

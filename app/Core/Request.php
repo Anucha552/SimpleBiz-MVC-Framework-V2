@@ -66,23 +66,6 @@ class Request
     private string $requestId;
 
     /**
-     * ตรวจสอบว่า URI เป็นเส้นทาง API หรือไม่ โดยไม่นำ query string มาพิจารณา
-     * จุดประสงค์: แยกคำขอ API ออกจากคำขอเว็บ
-     * ตัวอย่างการใช้งาน:
-     * ```php
-     * $isApi = Request::isApiUri('/api/users?page=1');
-     * ```
-     *
-     * @param string $uri URI ของคำขอ
-     * @return bool คืนค่า true เมื่อ path เป็น /api หรือขึ้นต้นด้วย /api/
-     */
-    public static function isApiUri(string $uri): bool
-    {
-        $path = parse_url($uri, PHP_URL_PATH);
-        return is_string($path) && ($path === '/api' || str_starts_with($path, '/api/'));
-    }
-
-    /**
      * สร้างอินสแตนซ์ Request ใหม่
      * จุดประสงค์: เตรียมข้อมูลคำขอจากตัวแปรสุดยอดของ PHP
      * ตัวอย่างการใช้งาน:
@@ -112,6 +95,115 @@ class Request
         if ($this->isJson()) {
             $this->json = json_decode(file_get_contents('php://input'), true) ?? [];
         }
+    }
+
+
+    /**
+     * ดึง Base Path ของแอปพลิเคชัน
+     *
+     * รองรับการติดตั้งทั้ง Root Directory และ Subdirectory
+     *
+     * ตัวอย่าง:
+     * /index.php          => ''
+     * /myapp/index.php    => '/myapp'
+     *
+     * @param array|null $server ข้อมูล Server (ถ้าไม่ระบุจะใช้ $_SERVER)
+     * @return string Base Path
+     */
+    public static function getBasePath(?array $server = null): string
+    {
+        $server = $server ?? $_SERVER;
+
+        $scriptName = $server['SCRIPT_NAME'] ?? '';
+        $basePath = dirname($scriptName);
+
+        if ($basePath === '/' || $basePath === '.' || $basePath === '\\') {
+            return '';
+        }
+
+        return '/' . trim(str_replace('\\', '/', $basePath), '/');
+    }
+
+    
+    /**
+     * Normalize URI ให้เป็นรูปแบบมาตรฐาน
+     *
+     * - ตัด Query String และ Fragment
+     * - ยุบเครื่องหมาย Slash ที่ซ้ำกัน
+     * - ตัด Base Path ของแอปพลิเคชัน
+     * - รองรับการทำงานใน Subdirectory
+     *
+     * @param string $uri URI ที่ต้องการ Normalize
+     * @return string URI ที่ผ่านการ Normalize แล้ว
+     */
+    public static function normalizePath(string $uri): string
+    {
+        // ตัด Query String และ Fragment โดยไม่ใช้ parse_url()
+        // เพราะ parse_url() อาจตีความ //api/hello เป็น Authority
+        $path = preg_split('/[?#]/', $uri, 2)[0] ?? '/';
+
+        // ยุบ Slash ที่ซ้ำกันให้เหลือเพียงหนึ่งตัว
+        $path = preg_replace('#/+#', '/', $path) ?? '/';
+
+        // ดึง Base Path ของแอปพลิเคชัน
+        $basePath = self::getBasePath();
+
+        // ตัด Base Path เฉพาะกรณีที่ตรงกับขอบเขตของ Path
+        if (
+            $basePath !== ''
+            && (
+                $path === $basePath
+                || str_starts_with($path, $basePath . '/')
+            )
+        ) {
+            $path = substr($path, strlen($basePath));
+        }
+
+        // จัดรูปแบบ Slash ด้านหน้าและด้านหลัง
+        $path = '/' . trim($path, '/');
+
+        return $path === '' ? '/' : $path;
+    }
+
+    /**
+     * ตรวจสอบว่า URI เป็นเส้นทาง API หรือไม่
+     *
+     * รองรับ Subdirectory โดยตัด Base Path ก่อนตรวจสอบ
+     *
+     * @param string $uri URI ที่ต้องการตรวจสอบ
+     * @return bool
+     */
+    public static function isApiUri(string $uri): bool
+    {
+        $path = self::normalizePath($uri);
+
+        return $path === '/api'
+            || str_starts_with($path, '/api/');
+    }
+
+    /**
+     * ตรวจสอบว่าคำขอปัจจุบันเป็น API Request หรือไม่
+     *
+     * web    : ทุก URL เป็น Web
+     * api    : ทุก URL เป็น API
+     * hybrid : ตรวจสอบจาก URL หลัง Normalize Base Path
+     *
+     * @return bool
+     */
+    public static function isApiRequest(): bool
+    {
+        $mode = Config::get('app.mode', 'hybrid');
+
+        return match ($mode) {
+            'web' => false,
+            'api' => true,
+            'hybrid' => self::isApiUri(
+                $_SERVER['REQUEST_URI'] ?? '/'
+            ),
+            default => throw new \RuntimeException(
+                "Invalid APP_MODE: {$mode}. Allowed values: web, api, hybrid."
+            ),
+        };
     }
 
     /**

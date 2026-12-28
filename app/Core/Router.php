@@ -282,15 +282,23 @@ class Router
      */
     public function dispatch(?Request $request = null): void
     {
-        $method = $_SERVER['REQUEST_METHOD'];
+        // อ่าน HTTP Method และ URI โดยกำหนดค่าเริ่มต้นกรณีไม่มีข้อมูล
+        $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
         $uri = $this->getUri();
 
         // ใช้ Request ที่ส่งเข้ามา (จาก front controller) หรือสร้างใหม่
         $request = $request ?? new Request();
 
-        // จัดการเมธอด PUT/DELETE จากพารามิเตอร์ _method ของฟอร์ม
-        if ($method === 'POST' && isset($_POST['_method'])) {
-            $method = strtoupper($_POST['_method']);
+        // จัดการ HTTP Method Override จากข้อมูล POST
+        if ($method === 'POST') {
+            $overrideMethod = strtoupper(
+                (string) $request->post('_method', '')
+            );
+
+            // อนุญาตเฉพาะ HTTP Method ที่ Router รองรับ
+            if (in_array($overrideMethod, ['PUT', 'DELETE'], true)) {
+                $method = $overrideMethod;
+            }
         }
 
         // ค้นหาเส้นทางที่ตรงกัน
@@ -541,41 +549,22 @@ class Router
         return '#^' . $regex . '$#';
     }
 
+    
     /**
-     * ดึง URI ที่สะอาดจากคำขอ
-     * 
-     * ลบสตริงคิวรีและเครื่องหมายทับนำและท้าย
-     * จุดประสงค์: ดึง URI ที่สะอาดจากคำขอ
-     * getUri() ควรใช้กับอะไร: เมื่อคุณต้องการดึง URI ที่สะอาดจากคำขอ
-     * ตัวอย่างการใช้งาน:
-     * ```php
-     * $uri = $this->getUri();
-     * ```
-     * 
+     * ดึง URI ที่ผ่านการ Normalize จาก Request
+     *
+     * - ตัด Query String
+     * - ตัด Base Path
+     * - รองรับ Subdirectory
+     *
      * @return string เส้นทาง URI ที่สะอาด
      */
     private function getUri(): string
     {
-        $uri = $_SERVER['REQUEST_URI'];
-        
-        // ลบสตริงคิวรี
-        if (($pos = strpos($uri, '?')) !== false) {
-            $uri = substr($uri, 0, $pos);
-        }
+        $requestUri = $_SERVER['REQUEST_URI'] ?? '/';
 
-        // ตัด base path (สำหรับการติดตั้งในโฟลเดอร์ย่อย)
-        $scriptName = isset($_SERVER['SCRIPT_NAME'])
-            ? dirname($_SERVER['SCRIPT_NAME'])
-            : '';
-
-        if ($scriptName !== '' && $scriptName !== '/' && strpos($uri, $scriptName) === 0) {
-            $uri = substr($uri, strlen($scriptName));
-        }
-
-        // ลบเครื่องหมายทับนำและท้าย
-        $uri = trim($uri, '/');
-
-        return '/' . $uri;
+        return Request::normalizePath($requestUri);
     }
+
 
 }

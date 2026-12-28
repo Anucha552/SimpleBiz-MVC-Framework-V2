@@ -93,4 +93,3 @@ $router->post('/employees/{id}/update', $webBasePath . 'EmployeeController@updat
 $router->post('/employees/{id}/delete', $webBasePath . 'EmployeeController@destroy', [
     CsrfMiddleware::class
 ]);
-

@@ -23,10 +23,37 @@ use App\Core\Response;
 
 class ErrorHandler
 {
+    /**
+     * กำหนดว่าอยู่ในโหมด production หรือไม่
+     */
     private static bool $production = true;
+
+    /**
+     * กำหนดว่าอยู่ในโหมด debug หรือไม่
+     */
     private static bool $debug = false;
+
+    /**
+     * ตรวจสอบว่ามีการกำหนดค่า ErrorHandler หรือไม่
+     */
     private static bool $configured = false;
+
+    /**
+     * เก็บคำขอปัจจุบัน
+     */
     private static ?Request $request = null;
+
+    /**
+     * ตรวจสอบว่าควรส่ง Error Response เป็น JSON หรือ HTML
+     *
+     * ใช้กฎ APP_MODE จาก Request เพื่อลดการเขียนเงื่อนไขซ้ำ
+     *
+     * @return bool true = JSON, false = HTML
+     */
+    private static function isApiRequest(): bool
+    {
+        return Request::isApiRequest();
+    }
 
     /**
      * ลงทะเบียน handler สำหรับ PHP error, exception และ fatal error
@@ -175,7 +202,7 @@ class ErrorHandler
         self::clearOutputBuffers();
 
         try {
-            $isApiRequest = Request::isApiUri($_SERVER['REQUEST_URI'] ?? '');
+            $isApiRequest = self::isApiRequest();
             if (self::$debug && !$isApiRequest) {
                 ob_start();
                 require __DIR__ . '/../Views/errors/500-development.php';
@@ -196,19 +223,70 @@ class ErrorHandler
             $response->send();
         } catch (\Throwable $handlingError) {
             error_log('Error response failed: ' . $handlingError->getMessage());
+
             self::clearOutputBuffers();
-            if (!headers_sent()) {
-                http_response_code(500);
-                if (Request::isApiUri($_SERVER['REQUEST_URI'] ?? '')) {
-                    header('Content-Type: application/json; charset=UTF-8');
-                } else {
-                    header('Content-Type: text/html; charset=UTF-8');
+
+            // ตรวจสอบประเภท Request สำหรับ Fallback
+            $isApiRequest = false;
+
+            try {
+                $isApiRequest = self::isApiRequest();
+            } catch (\Throwable $modeError) {
+                error_log('Error mode detection failed: ' . $modeError->getMessage());
+
+                // ตรวจสอบ APP_MODE โดยตรงเมื่อ Request ตรวจสอบไม่ได้
+                $mode = strtolower(trim((string) (
+                    $_ENV['APP_MODE'] ?? getenv('APP_MODE') ?: 'hybrid'
+                )));
+
+                $isApiRequest = $mode === 'api';
+
+                // หากไม่ใช่ API Mode ให้ตรวจสอบ API URI เพิ่มเติม
+                if (!$isApiRequest) {
+                    try {
+                        $isApiRequest = Request::isApiUri(
+                            $_SERVER['REQUEST_URI'] ?? ''
+                        );
+                    } catch (\Throwable $uriError) {
+                        error_log('Error URI detection failed: ' . $uriError->getMessage());
+                    }
                 }
             }
-            if (Request::isApiUri($_SERVER['REQUEST_URI'] ?? '')) {
-                echo '{"success":false,"data":null,"message":"Internal Server Error","errors":[]}';
+
+            // กำหนด HTTP Status และ Content-Type
+            if (!headers_sent()) {
+                http_response_code(500);
+
+                header(
+                    'Content-Type: ' . (
+                        $isApiRequest
+                            ? 'application/json; charset=UTF-8'
+                            : 'text/html; charset=UTF-8'
+                    )
+                );
+
+                header('Cache-Control: no-store');
+            }
+
+            // ส่ง Fallback Response โดยไม่พึ่ง Response Class
+            if ($isApiRequest) {
+                echo json_encode([
+                    'success' => false,
+                    'message' => 'เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์',
+                ], JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE);
             } else {
-                echo '<!doctype html><html lang="th"><meta charset="UTF-8"><title>500</title><h1>เกิดข้อผิดพลาดในระบบ</h1><p>กรุณาลองใหม่อีกครั้ง</p></html>';
+                echo '<!DOCTYPE html>
+        <html lang="th">
+        <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <title>500 Internal Server Error</title>
+        </head>
+        <body>
+            <h1>500 Internal Server Error</h1>
+            <p>เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์ กรุณาลองใหม่อีกครั้ง</p>
+        </body>
+        </html>';
             }
         }
     }
@@ -254,8 +332,8 @@ class ErrorHandler
             }
         }
 
-        // ตรวจสอบว่าเป็น API request หรือไม่
-        $isApiRequest = Request::isApiUri($_SERVER['REQUEST_URI'] ?? '');
+        // ตรวจสอบรูปแบบ Response ตาม APP_MODE
+        $isApiRequest = self::isApiRequest();
 
         if ($isApiRequest) {
             return self::buildJsonError($code, $message);
