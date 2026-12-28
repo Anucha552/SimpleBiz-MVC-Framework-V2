@@ -156,8 +156,8 @@ php console serve
 ```
 SimpleBiz-MVC-Framework-V2/
 ├── 📁 app/
-│   ├── 📁 Console/          # CLI Commands
-│   ├── 📁 Controllers/      # Web & API Controllers
+│   ├── 📁 Console/         # CLI Commands
+│   ├── 📁 Controllers/     # Web & API Controllers
 │   │   ├── 📁 Web/         # Web Controllers (HTML)
 │   │   └── 📁 Api/         # API Controllers (JSON)
 │   ├── 📁 Core/            # Core Framework Files
@@ -168,14 +168,16 @@ SimpleBiz-MVC-Framework-V2/
 │   └── 📁 Views/           # HTML Templates
 ├── 📁 config/              # Configuration Files
 ├── 📁 database/            # Migrations & Seeders
+├── 📁 bootstrap/           # System startup process
 ├── 📁 docs/                # Documentation
 ├── 📁 modules/             # Custom Modules
 ├── 📁 public/              # Web Server Document Root
 ├── 📁 routes/              # Route Definitions
 ├── 📁 storage/             # Logs, Cache, Uploads
 ├── 📁 tests/               # Unit & Feature Tests
-├── composer.json           # Dependencies
-└── .env.example            # Environment Template
+├── composer.json            # Dependencies
+├── composer.lock            # Composer version
+└── .env.example             # Environment Template
 ```
 
 ---
