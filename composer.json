@@ -1,6 +1,6 @@
 {
     "name": "simplebiz/simplebiz-mvc-framework-v2",
-    "description": "A lightweight PHP MVC framework with RESTful API, middleware, authentication, and database management."
+    "description": "A lightweight PHP MVC framework with RESTful API, middleware, authentication, and database management.",
     "type": "library",
     "license": "MIT",
     "keywords": [
@@ -21,7 +21,7 @@
         "sqlite",
         "composer",
         "e-commerce"
-    ]
+    ],
     "homepage": "https://github.com/Anucha552/SimpleBiz-MVC-Framework-V2",
     "support": {
         "issues": "https://github.com/Anucha552/SimpleBiz-MVC-Framework-V2/issues",
@@ -31,7 +31,7 @@
         {
             "name": "Mr. Anucha Khemthong  (SimpleBiz)",
             "email": "anuchahaha5@gmail.com",
-            "homepage": "https://anucha552.github.io/my-portfolio/"
+            "homepage": "https://anucha552.github.io/my-portfolio/",
             "role": "Developer"
         }
     ],
