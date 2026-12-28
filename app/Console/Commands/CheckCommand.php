@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Console\ConsoleColor;
+use App\Core\Config;
 
 class CheckCommand extends BaseCommand
 {
@@ -34,8 +35,40 @@ class CheckCommand extends BaseCommand
             $failed++;
         }
 
-        $requiredExtensions = ['pdo', 'pdo_mysql', 'pdo_sqlite', 'mbstring', 'json', 'openssl', 'fileinfo'];
-        $optionalExtensions = ['curl', 'gd', 'zip'];
+        $requiredExtensions = [
+            'pdo',
+            'mbstring',
+            'json',
+            'openssl',
+            'fileinfo'
+        ];
+        $optionalExtensions = [
+            'curl',
+            'gd',
+            'zip'
+        ];
+
+        $driver = Config::get('database.connection', 'mysql');
+
+        $driverExtensions = [
+            'mysql' => 'pdo_mysql',
+            'sqlite' => 'pdo_sqlite',
+        ];
+
+        if (!isset($driverExtensions[$driver])) {
+            $this->error("ไดรเวอร์ฐานข้อมูลที่ไม่รองรับ: {$driver}");
+            $failed++;
+        } else {
+            $extension = $driverExtensions[$driver];
+
+            if (extension_loaded($extension)) {
+                $this->success("Database Extension: {$extension}");
+                $passed++;
+            } else {
+                $this->error("Database Extension: {$extension} (จำเป็น)");
+                $failed++;
+            }
+        }
 
         echo "\n";
         foreach ($requiredExtensions as $ext) {
@@ -102,44 +135,56 @@ class CheckCommand extends BaseCommand
         $writableDirs = ['storage', 'storage/cache', 'storage/logs'];
         foreach ($writableDirs as $dir) {
             $path = $this->path($dir);
-            if (is_dir($path) && is_writable($path)) {
+
+            if (!is_dir($path)) {
+                $this->error("{$dir}/ - ไม่พบโฟลเดอร์");
+                $this->info("  กรุณาสร้างโฟลเดอร์ {$dir}");
+                $failed++;
+                continue;
+            }
+
+            if (is_writable($path)) {
                 $this->success("{$dir}/ - เขียนได้");
                 $passed++;
             } else {
-                if (!is_dir($path)) {
-                    mkdir($path, 0755, true);
-                    if (is_writable($path)) {
-                        $this->success("{$dir}/ - สร้างและตั้งค่าสิทธิ์แล้ว");
-                        $passed++;
-                    } else {
-                        $this->error("{$dir}/ - สร้างไม่ได้หรือเขียนไม่ได้");
-                        $failed++;
-                    }
-                } else {
-                    $this->error("{$dir}/ - เขียนไม่ได้");
-                    $this->info("  chmod 755 {$dir}");
-                    $failed++;
-                }
+                $this->error("{$dir}/ - เขียนไม่ได้");
+                $this->info("  ตรวจสอบสิทธิ์การเขียนไฟล์ของ {$dir}");
+                $failed++;
             }
         }
 
         echo "\n" . ConsoleColor::YELLOW . "━━━ Runtime Checks ━━━\n" . ConsoleColor::RESET;
 
-        $storageCheckPath = $this->path('storage/.check_write');
-        $storagePayload = 'check:' . microtime(true);
-        if (is_dir($this->path('storage'))) {
-            $written = @file_put_contents($storageCheckPath, $storagePayload);
-            $readBack = $written !== false ? @file_get_contents($storageCheckPath) : false;
-            if ($written !== false && $readBack === $storagePayload) {
-                $this->success("storage/ - อ่าน/เขียนได้");
-                $passed++;
+        $storagePath = $this->path('storage');
+
+        if (is_dir($storagePath) && is_writable($storagePath)) {
+            $storageCheckPath = tempnam($storagePath, '.check_write_');
+
+            if ($storageCheckPath !== false) {
+                try {
+                    $storagePayload = 'check:' . microtime(true);
+
+                    $written = file_put_contents($storageCheckPath, $storagePayload);
+                    $readBack = $written !== false
+                        ? file_get_contents($storageCheckPath)
+                        : false;
+
+                    if ($written === strlen($storagePayload) && $readBack === $storagePayload) {
+                        $this->success("storage/ - อ่าน/เขียนได้");
+                        $passed++;
+                    } else {
+                        $this->error("storage/ - อ่าน/เขียนไม่ได้");
+                        $failed++;
+                    }
+                } finally {
+                    @unlink($storageCheckPath);
+                }
             } else {
-                $this->error("storage/ - อ่าน/เขียนไม่ได้");
+                $this->error("storage/ - ไม่สามารถสร้างไฟล์ทดสอบได้");
                 $failed++;
             }
-            @unlink($storageCheckPath);
         } else {
-            $this->error("storage/ - ไม่พบโฟลเดอร์");
+            $this->error("storage/ - ไม่สามารถเข้าถึงได้");
             $failed++;
         }
 
@@ -149,13 +194,19 @@ class CheckCommand extends BaseCommand
             $this->success(".env: พบแล้ว");
             $passed++;
 
-            $envContent = file_get_contents($this->path('.env'));
-            if (strpos($envContent, 'APP_KEY=') !== false && preg_match('/APP_KEY=.{16,}/', $envContent)) {
-                $this->success("APP_KEY: ตั้งค่าแล้ว");
+            $appKey = Config::get('auth.app_key', 'your-secret-key');
+
+            // ตรวจสอบค่า APP_KEY
+            // โดยตรวจสอบว่า APP_KEY เป็นสตริง มีความยาวอย่างน้อย 16 ตัวอักษร และไม่ใช่ค่าเริ่มต้น 'your-secret-key'
+            if (
+                is_string($appKey) &&
+                strlen(trim($appKey)) >= 16 &&
+                trim($appKey) !== 'your-secret-key'
+            ) {
+                $this->success('APP_KEY: ตั้งค่าแล้ว');
                 $passed++;
             } else {
-                $this->warning("APP_KEY: ยังไม่ตั้งค่าหรือสั้นเกินไป");
-                $this->info("  รัน: php console key:generate");
+                $this->warning('APP_KEY: ยังไม่ได้ตั้งค่าหรือไม่ถูกต้อง');
                 $warnings++;
             }
         } else {
@@ -172,41 +223,61 @@ class CheckCommand extends BaseCommand
             $warnings++;
         }
 
+        
         if (file_exists($this->path('.env'))) {
             echo "\n" . ConsoleColor::YELLOW . "━━━ Database ━━━\n" . ConsoleColor::RESET;
-            try {
-                $config = [];
-                $lines = file($this->path('.env'), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-                foreach ($lines as $line) {
-                    if (strpos(trim($line), '#') === 0) {
-                        continue;
-                    }
-                    if (strpos($line, '=') !== false) {
-                        [$key, $value] = explode('=', $line, 2);
-                        $config[trim($key)] = trim($value);
-                    }
-                }
 
-                if (isset($config['DB_CONNECTION'], $config['DB_DATABASE'])) {
+            try {
+                // อ่านค่าฐานข้อมูลจาก Config
+                $driver = Config::get('database.connection', 'mysql');
+                $host = Config::get('database.host', '127.0.0.1');
+                $port = Config::get('database.port', '3306');
+                $database = Config::get('database.database', '');
+
+                // ตรวจสอบค่าการตั้งค่าพื้นฐาน
+                if (
+                    !is_string($driver) ||
+                    !in_array($driver, ['mysql', 'sqlite'], true) ||
+                    !is_string($database) ||
+                    trim($database) === ''
+                ) {
+                    $this->warning("Database Config: การตั้งค่าไม่ถูกต้องหรือไม่ครบถ้วน");
+                    $warnings++;
+                } else {
                     $this->info("Database Config: พบการตั้งค่า");
-                    $this->info("  Driver: " . ($config['DB_CONNECTION'] ?? 'ไม่ระบุ'));
-                    $this->info("  Host: " . ($config['DB_HOST'] ?? 'ไม่ระบุ'));
-                    $this->info("  Database/Path: " . ($config['DB_DATABASE'] ?? 'ไม่ระบุ'));
+                    $this->info("  Driver: {$driver}");
+
+                    if ($driver === 'mysql') {
+                        $this->info("  Host: {$host}");
+                        $this->info("  Port: {$port}");
+                        $this->info("  Database: {$database}");
+                    } else {
+                        $this->info("  Database Path: {$database}");
+                    }
+
                     $passed++;
 
-                    if ($this->checkDatabaseConnection()) {
+                    // ตรวจสอบ Extension ก่อนเชื่อมต่อจริง
+                    $driverExtensions = [
+                        'mysql' => 'pdo_mysql',
+                        'sqlite' => 'pdo_sqlite',
+                    ];
+
+                    $extension = $driverExtensions[$driver];
+
+                    if (!extension_loaded($extension)) {
+                        $this->error("Database Connection: ไม่สามารถตรวจสอบได้ เนื่องจากไม่มี {$extension}");
+                        $failed++;
+                    } elseif ($this->checkDatabaseConnection()) {
                         $this->success("Database Connection: เชื่อมต่อได้จริง");
                         $passed++;
                     } else {
                         $this->error("Database Connection: เชื่อมต่อไม่ได้");
                         $failed++;
                     }
-                } else {
-                    $this->warning("Database Config: ยังไม่ครบถ้วน");
-                    $warnings++;
                 }
-            } catch (\Exception $e) {
-                $this->warning("Database Config: ไม่สามารถอ่านได้");
+            } catch (\Throwable $e) {
+                $this->warning("Database Config: ไม่สามารถอ่านการตั้งค่าได้");
                 $warnings++;
             }
         }

@@ -1,28 +1,45 @@
 <?php
 /**
- * คลาสการเชื่อมต่อฐานข้อมูล จาก Core
- * 
- * จุดประสงค์: จัดเตรียมการเชื่อมต่อฐานข้อมูล PDO ที่ปลอดภัยโดยใช้รูปแบบ singleton
- * ความปลอดภัย: ใช้ prepared statements เท่านั้นเพื่อป้องกัน SQL injection
- * Database ควรใช้กับอะไร: เมื่อใดก็ตามที่คุณต้องการเชื่อมต่อกับฐานข้อมูล MySQL ในแอปพลิเคชันของคุณ
- * 
- * ทำไมต้อง Singleton
- * - รับประกันว่ามีการเชื่อมต่อฐานข้อมูลเพียงหนึ่งเดียวตลอดช่วงชีวิตแอปพลิเคชัน
- * - ลดภาระการเชื่อมต่อและการใช้ทรัพยากร
- * - รวมศูนย์การจัดการการเชื่อมต่อ
- * 
- * กฎความปลอดภัย:
- * - ห้ามใช้การต่อสตริงสำหรับคำสั่ง query
- * - ต้องใช้ prepared statements กับพารามิเตอร์ที่ผูกไว้เสมอ
- * - ปิดการใช้งาน emulated prepares เพื่อใช้ prepared statements จริง
- * - ตั้งค่าโหมดข้อผิดพลาดให้แสดง exceptions เพื่อการดีบักที่ดีขึ้น
- * 
- * ตัวอย่างการใช้งานโดยรวม:
- * ```php
+ * คลาสจัดการการเชื่อมต่อฐานข้อมูล (Database Connection)
+ *
+ * จุดประสงค์:
+ * จัดการการเชื่อมต่อฐานข้อมูลผ่าน PDO โดยใช้รูปแบบ Singleton
+ * และ Lazy Connection เพื่อสร้างการเชื่อมต่อเมื่อมีการใช้งานจริง
+ *
+ * ความสามารถ:
+ * - รองรับฐานข้อมูล MySQL และ SQLite
+ * - ใช้ Singleton เพื่อจัดการ Database Instance
+ * - ใช้ Lazy Connection เพื่อลดการเชื่อมต่อที่ไม่จำเป็น
+ * - ใช้ PDO Prepared Statements สำหรับคำสั่ง SQL ที่มีพารามิเตอร์
+ * - รองรับการจัดการ Transaction
+ * - รองรับการบันทึก Query Log และ Slow Query
+ * - รองรับการตรวจสอบสถานะการเชื่อมต่อฐานข้อมูล
+ *
+ * หลักการทำงาน:
+ * - getInstance() ใช้รับ Database Instance โดยไม่เชื่อมต่อฐานข้อมูลทันที
+ * - getConnection() จะสร้าง PDO Connection เมื่อมีการเรียกใช้งานครั้งแรก
+ * - การเรียกใช้งานครั้งต่อไปจะใช้ Connection เดิม
+ * - รองรับการเลือก Database Driver จากไฟล์ Configuration
+ *
+ * ข้อควรระวังด้านความปลอดภัย:
+ * - ใช้ Prepared Statements กับ SQL ที่มีพารามิเตอร์
+ * - หลีกเลี่ยงการนำข้อมูลจากผู้ใช้มาต่อเป็น SQL โดยตรง
+ * - คำสั่ง SQL ดิบผ่าน execRaw() และ execMultiple()
+ *   ต้องเป็นคำสั่งที่ผ่านการตรวจสอบและไม่ประกอบจากข้อมูลที่ไม่น่าเชื่อถือ
+ * - ปิดการใช้งาน Emulated Prepared Statements
+ * - กำหนด PDO Error Mode เป็น Exception
+ *
+ * ตัวอย่างการใช้งาน:
+ *
  * $db = Database::getInstance();
- * $stmt = $db->query("SELECT * FROM users WHERE id = :id", ['id' => $userId]);
- * $user = $stmt->fetch();
- * ```
+ *
+ * // ยังไม่มีการเชื่อมต่อฐานข้อมูลจนกว่าจะเรียกใช้งานจริง
+ * $user = $db->fetch(
+ *     "SELECT * FROM users WHERE id = :id",
+ *     ['id' => $userId]
+ * );
+ *
+ * @package App\Core
  */
 
 namespace App\Core;
@@ -30,34 +47,36 @@ namespace App\Core;
 use PDO;
 use PDOException;
 use PDOStatement;
+use Throwable;
 use App\Core\Logger;
 use App\Core\Config;
 
 class Database
 {
     /**
-     * return $this->getConnection()->prepare($sql);
-     * จุดประสงค์: อินสแตนซ์ singleton ของ Database
+     * Database Instance สำหรับรูปแบบ Singleton
      */
     private static ?Database $instance = null;
-    
+
     /**
-     * อ็อบเจ็กต์การเชื่อมต่อ PDO สำหรับฐานข้อมูล
+     * PDO Connection สำหรับเชื่อมต่อฐานข้อมูล
+     *
+     * จะเป็น null จนกว่าจะมีการเรียกใช้งานฐานข้อมูลครั้งแรก
      */
     private ?PDO $connection = null;
 
-    /** 
-     * Logger สำหรับบันทึกคำสั่ง query (ถ้ามี)
+    /**
+     * Logger สำหรับบันทึกเหตุการณ์และข้อผิดพลาดของฐานข้อมูล
      */
     private ?Logger $logger = null;
 
-    /** 
-     * เปิด/ปิดการบันทึกคำสั่ง query
+    /**
+     * สถานะการเปิดใช้งาน Query Logging
      */
     private bool $queryLoggingEnabled = false;
 
-    /** 
-     * บันทึกคำสั่ง query ที่ดำเนินการ
+    /**
+     * รายการ Query ที่ถูกบันทึกระหว่างการทำงาน
      */
     private array $queryLog = [];
 
@@ -73,9 +92,9 @@ class Database
      * @param string $sql กำหนดคำสั่ง SQL ที่จะเตรียม
      * @return PDOStatement คืนค่าอ็อบเจ็กต์ PDOStatement ที่เตรียมไว้
      */
-    public function prepare(string $sql)
+    public function prepare(string $sql): PDOStatement
     {
-        return $this->connection->prepare($sql);
+        return $this->getConnection()->prepare($sql);
     }
 
     /**
@@ -93,7 +112,8 @@ class Database
     public function enableQueryLog(bool $enable = true): void
     {
         $this->queryLoggingEnabled = $enable;
-        if ($this->logger === null) {
+
+        if ($enable && $this->logger === null) {
             $this->logger = new Logger();
         }
     }
@@ -203,13 +223,10 @@ class Database
         return $this->logger;
     }
 
-    /**
-     * คอนสตรัคเตอร์แบบ private เพื่อป้องกันการสร้างอินสแตนซ์โดยตรง
-     * บังคับใช้รูปแบบ singleton
-     */
     private function __construct()
     {
-        $this->connect();
+        // Lazy Connection
+        // จะเชื่อมต่อฐานข้อมูลเมื่อมีการเรียกใช้งานจริงเท่านั้น
     }
 
     /**
@@ -245,16 +262,13 @@ class Database
      */
     private function connect(): void
     {
-        // โหลดการกำหนดค่าฐานข้อมูล
-        $config = require __DIR__ . '/../../config/database.php';
-
-        $driver = $config['connection'] ?? 'mysql';
-        $host = $config['host'] ?? '127.0.0.1';
-        $port = $config['port'] ?? '3306';
-        $dbname = $config['database'] ?? '';
-        $charset = $config['charset'] ?? 'utf8mb4';
-        $username = $config['username'] ?? '';
-        $password = $config['password'] ?? '';
+        $driver = Config::get('database.connection', 'mysql');
+        $host = Config::get('database.host', '127.0.0.1');
+        $port = Config::get('database.port', '3306');
+        $dbname = Config::get('database.database', '');
+        $charset = Config::get('database.charset', 'utf8mb4');
+        $username = Config::get('database.username', '');
+        $password = Config::get('database.password', '');
 
         // สร้าง DSN สำหรับการเชื่อมต่อ PDO
         if ($driver === 'sqlite') {
@@ -297,17 +311,21 @@ class Database
 
         try {
             // สร้างการเชื่อมต่อ PDO ด้วยการตั้งค่าความปลอดภัยที่เหมาะสม
-            $this->connection = new PDO($dsn, $username, $password, [
+            // สร้าง PDO Connection ชั่วคราว
+            $pdo = new PDO($dsn, $username, $password, [
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                PDO::ATTR_EMULATE_PREPARES => false, // Real prepared statements
-                PDO::ATTR_STRINGIFY_FETCHES => false, // Preserve data types
+                PDO::ATTR_EMULATE_PREPARES => false,
+                PDO::ATTR_STRINGIFY_FETCHES => false,
             ]);
 
-            // สำหรับ SQLite ให้เปิดใช้งาน foreign key constraints
+            // เปิดใช้งาน Foreign Key สำหรับ SQLite
             if ($driver === 'sqlite') {
-                $this->connection->exec('PRAGMA foreign_keys = ON');
+                $pdo->exec('PRAGMA foreign_keys = ON');
             }
+
+            // กำหนด Connection เมื่อเตรียมการสำเร็จแล้วเท่านั้น
+            $this->connection = $pdo;
         } catch (PDOException $e) {
             // ในโหมดโปรดักชัน ให้บันทึกข้อผิดพลาดนี้แทนการแสดงผล
             if (Config::get('app.env', 'development') === 'production') {
@@ -332,6 +350,11 @@ class Database
      */
     public function getConnection(): PDO
     {
+        // ตรวจสอบว่ามีการเชื่อมต่อแล้วหรือไม่ ถ้าไม่ให้เชื่อมต่อใหม่
+        if ($this->connection === null) {
+            $this->connect();
+        }
+
         return $this->connection;
     }
 
@@ -364,7 +387,7 @@ class Database
      */
     public function getDriverName(): string
     {
-        return $this->connection->getAttribute(PDO::ATTR_DRIVER_NAME) ?? 'mysql';
+        return Config::get('database.connection', 'mysql');
     }
 
     /**
@@ -384,7 +407,7 @@ class Database
     {
         $start = microtime(true);
         try {
-            $stmt = $this->connection->prepare($sql);
+            $stmt = $this->getConnection()->prepare($sql);
             $stmt->execute($params);
             $duration = (microtime(true) - $start) * 1000.0;
             $this->recordQuery($sql, $params, $duration);
@@ -421,7 +444,7 @@ class Database
      * @param array $params กำหนดอาร์เรย์ของพารามิเตอร์ที่จะผูกกับคำสั่ง SQL
      * @return mixed คืนค่าแถวเดียวหรือ false ถ้าไม่มีข้อมูล
      */
-    public function fetch(string $sql, array $params = [])
+    public function fetch(string $sql, array $params = []): mixed
     {
         return $this->query($sql, $params)->fetch();
     }
@@ -489,7 +512,7 @@ class Database
      * @param array $params กำหนดอาร์เรย์ของพารามิเตอร์ที่จะผูกกับคำสั่ง SQL
      * @return mixed คืนค่าของคอลัมน์แรกหรือ false ถ้าไม่มีข้อมูล
      */
-    public function fetchColumn(string $sql, array $params = [])
+    public function fetchColumn(string $sql, array $params = []): mixed
     {
         return $this->query($sql, $params)->fetchColumn();
     }
@@ -556,7 +579,7 @@ class Database
     {
         $start = microtime(true);
         try {
-            $stmt = $this->connection->prepare($sql);
+            $stmt = $this->getConnection()->prepare($sql);
             $stmt->execute($params);
             $duration = (microtime(true) - $start) * 1000.0;
             $this->recordQuery($sql, $params, $duration);
@@ -590,11 +613,11 @@ class Database
      * ```
      *
      * @param string|null $name กำหนดชื่อของลำดับ (ถ้ามี)
-     * @return string คืนค่า ID ของแถวที่เพิ่งแทรกล่าสุด
+     * @return string|false คืนค่า ID ของแถวที่เพิ่งแทรกล่าสุด
      */
-    public function lastInsertId(?string $name = null): string
+    public function lastInsertId(?string $name = null): string|false
     {
-        return $this->connection->lastInsertId($name);
+        return $this->getConnection()->lastInsertId($name);
     }
 
     /** Transaction helpers
@@ -609,7 +632,7 @@ class Database
      */
     public function beginTransaction(): bool
     {
-        return $this->connection->beginTransaction();
+        return $this->getConnection()->beginTransaction();
     }
 
     /**
@@ -625,7 +648,7 @@ class Database
      */
     public function commit(): bool
     {
-        return $this->connection->commit();
+        return $this->getConnection()->commit();
     }
 
     /**
@@ -641,7 +664,7 @@ class Database
      */
     public function rollBack(): bool
     {
-        return $this->connection->rollBack();
+        return $this->getConnection()->rollBack();
     }
 
     /**
@@ -660,7 +683,7 @@ class Database
     {
         $start = microtime(true);
         try {
-            $result = $this->connection->exec($sql);
+            $result = $this->getConnection()->exec($sql);
             $duration = (microtime(true) - $start) * 1000.0;
             $this->recordQuery($sql, [], $duration);
             if ($duration > 500.0) {
@@ -705,12 +728,12 @@ class Database
         $results = [];
         try {
             foreach ($statements as $sql) {
-                $results[] = $this->connection->exec($sql);
+                $results[] = $this->getConnection()->exec($sql);
             }
             $this->commit();
             return $results;
         } catch (\Throwable $e) {
-            if ($this->connection->inTransaction()) {
+            if ($this->getConnection()->inTransaction()) {
                 $this->rollBack();
             }
             throw $e;
@@ -732,7 +755,49 @@ class Database
      */
     public function inTransaction(): bool
     {
-        return $this->connection->inTransaction();
+        return $this->getConnection()->inTransaction();
+    }
+
+    /**
+     * ตรวจสอบว่ามีการเชื่อมต่อฐานข้อมูลแล้วหรือไม่
+     * จุดประสงค์: ตรวจสอบสถานะการเชื่อมต่อฐานข้อมูล
+     * isConnected() ควรใช้กับอะไร: เมื่อคุณต้องการตรวจสอบว่ามีการเชื่อมต่อฐานข้อมูลแล้วหรือไม่
+     * ตัวอย่างการใช้งาน:
+     * ```php
+     * if ($db->isConnected()) {
+     *     // มีการเชื่อมต่อฐานข้อมูลแล้ว
+     * }
+     * ```
+     *
+     * @return bool คืนค่า true หากมีการเชื่อมต่อฐานข้อมูลแล้ว, false หากยังไม่มีการเชื่อมต่อ
+     */
+    public function isConnected(): bool
+    {
+        return $this->connection !== null;
+    }
+
+    /**
+     * ตรวจสอบการเชื่อมต่อฐานข้อมูล
+     * จุดประสงค์: ตรวจสอบว่าฐานข้อมูลสามารถตอบสนองคำสั่ง SQL ได้หรือไม่
+     * ping() ควรใช้กับอะไร: เมื่อคุณต้องการตรวจสอบว่าการเชื่อมต่อฐานข้อมูลยังใช้งานได้หรือไม่
+     * ตัวอย่างการใช้งาน:
+     * ```php
+     * if ($db->ping()) {
+     *     // การเชื่อมต่อฐานข้อมูลยังใช้งานได้
+     * }
+     * ```
+     *
+     * @return bool คืนค่า true หากฐานข้อมูลตอบสนอง, false หากไม่ตอบสนอง
+     */
+    public function ping(): bool
+    {
+        try {
+            $this->getConnection()->query('SELECT 1');
+
+            return true;
+        } catch (Throwable $e) {
+            return false;
+        }
     }
 
     /**
@@ -753,14 +818,17 @@ class Database
     public function transaction(callable $cb)
     {
         $this->beginTransaction();
+
         try {
             $result = $cb($this);
             $this->commit();
+
             return $result;
         } catch (\Throwable $e) {
-            if ($this->connection->inTransaction()) {
+            if ($this->connection !== null && $this->connection->inTransaction()) {
                 $this->rollBack();
             }
+
             throw $e;
         }
     }

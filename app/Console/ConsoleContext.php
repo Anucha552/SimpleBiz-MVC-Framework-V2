@@ -19,7 +19,6 @@ namespace App\Console;
 
 use Exception;
 use App\Core\Database;
-use App\Core\Model;
 
 class ConsoleContext
 {
@@ -126,9 +125,12 @@ class ConsoleContext
     public function checkDatabaseConnection(): bool
     {
         try {
+            // ดึง Database Instance
             $db = Database::getInstance();
+
+            // ตรวจสอบการเชื่อมต่อฐานข้อมูลจริง
+            // Lazy Connection จะเชื่อมต่อเมื่อมีการเรียก Query
             $db->fetchColumn('SELECT 1');
-            Model::setConnection($db);
 
             return true;
         } catch (Exception $e) {
