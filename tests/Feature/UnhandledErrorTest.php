@@ -18,15 +18,43 @@ ini_set('error_log', 'php://stderr');
 ini_set('display_errors', '0');
 error_reporting(E_ALL);
 $_SERVER['REQUEST_METHOD'] = 'GET';
-$_SERVER['REQUEST_URI'] = $scenario === 'index_bootstrap_api_query'
-    ? '/api?test=1'
-    : (in_array($scenario, ['api', 'development_api', 'explicit_api_500', 'explicit_api_500_development'], true) ? '/api/failure' : '/failure');
+$_SERVER['REQUEST_URI'] = match ($scenario) {
+    'index_bootstrap_api_query' => '/api/employees?test=1',
+    'index_bootstrap' => '/employees',
+    default => in_array($scenario, [
+        'api',
+        'development_api',
+        'explicit_api_500',
+        'explicit_api_500_development',
+    ], true) ? '/api/failure' : '/failure',
+};
 $_SERVER['SCRIPT_NAME'] = '/index.php';
 if (str_starts_with($scenario, 'missing_')) {
     $dir = sys_get_temp_dir() . '/simplebiz-bootstrap-test-' . bin2hex(random_bytes(8));
     mkdir($dir);
     mkdir($dir . '/public');
+    mkdir($dir . '/bootstrap');
+
     copy('public/index.php', $dir . '/public/index.php');
+
+    $bootstrapFiles = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator(
+            getcwd() . '/bootstrap',
+            FilesystemIterator::SKIP_DOTS
+        ),
+        RecursiveIteratorIterator::SELF_FIRST
+    );
+
+    foreach ($bootstrapFiles as $file) {
+        $target = $dir . '/bootstrap/' . $bootstrapFiles->getSubPathName();
+
+        if ($file->isDir()) {
+            mkdir($target);
+            continue;
+        }
+
+        copy($file->getPathname(), $target);
+    }
     $hasAutoloader = str_starts_with($scenario, 'missing_env');
     if ($hasAutoloader) {
         symlink(getcwd() . '/vendor', $dir . '/vendor');
@@ -40,13 +68,27 @@ if (str_starts_with($scenario, 'missing_')) {
         putenv('APP_ENV=' . (str_ends_with($scenario, '_development') ? 'development' : 'production'));
         putenv('APP_DEBUG=true');
     }
-    register_shutdown_function(static function () use ($dir, $hasAutoloader): void {
+    register_shutdown_function(static function () use ($dir): void {
         fwrite(STDERR, "\nSTATUS:" . http_response_code());
-        if ($hasAutoloader) {
-            unlink($dir . '/vendor');
+
+        $iterator = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator(
+                $dir,
+                FilesystemIterator::SKIP_DOTS
+            ),
+            RecursiveIteratorIterator::CHILD_FIRST
+        );
+
+        foreach ($iterator as $file) {
+            $path = $file->getPathname();
+
+            if ($file->isLink() || $file->isFile()) {
+                unlink($path);
+            } elseif ($file->isDir()) {
+                rmdir($path);
+            }
         }
-        unlink($dir . '/public/index.php');
-        rmdir($dir . '/public');
+
         rmdir($dir);
     });
     require $dir . '/public/index.php';

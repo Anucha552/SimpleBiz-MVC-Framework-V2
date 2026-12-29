@@ -240,12 +240,8 @@ class HelpCommand extends BaseCommand
                     'examples' => ['php console cache:clear-expired', 'php console c:clear-expired']
                 ],
                 'cache:warm' => [
-                    'summary' => 'เตรียม cache ล่วงหน้า (routes + config)',
+                    'summary' => 'เตรียม Route Cache ล่วงหน้า',
                     'examples' => ['php console cache:warm', 'php console c:warm']
-                ],
-                'config:cache' => [
-                    'summary' => 'Cache configuration files',
-                    'examples' => ['php console config:cache', 'php console c:config']
                 ],
                 'optimize' => [
                     'summary' => 'เพิ่มประสิทธิภาพสำหรับ production (clear + route cache + flags)',

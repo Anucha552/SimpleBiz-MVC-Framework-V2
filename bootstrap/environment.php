@@ -48,7 +48,7 @@ if (class_exists(\Dotenv\Dotenv::class)) {
             $key = trim($key);
             $value = trim($value);
 
-            if (!getenv($key)) {
+            if (getenv($key) === false) {
                 putenv("{$key}={$value}");
             }
         }

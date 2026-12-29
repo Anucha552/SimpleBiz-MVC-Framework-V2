@@ -12,7 +12,10 @@
 require_once __DIR__ . '/env.php';
 
 $env = env('APP_ENV', 'development', 'string');
-$origins = array_filter(env('CORS_ALLOWED_ORIGINS', [], 'array'), 'strlen');
+$origins = array_values(array_filter(
+    array_map('trim', env('CORS_ALLOWED_ORIGINS', [], 'array')),
+    'strlen'
+));
 
 if (empty($origins) && $env !== 'production') {
     $origins = ['http://localhost:3000'];

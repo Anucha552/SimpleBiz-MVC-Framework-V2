@@ -194,14 +194,14 @@ class CheckCommand extends BaseCommand
             $this->success(".env: พบแล้ว");
             $passed++;
 
-            $appKey = Config::get('auth.app_key', 'your-secret-key');
+            $appKey = Config::get('auth.app_key', '');
 
             // ตรวจสอบค่า APP_KEY
             // โดยตรวจสอบว่า APP_KEY เป็นสตริง มีความยาวอย่างน้อย 16 ตัวอักษร และไม่ใช่ค่าเริ่มต้น 'your-secret-key'
             if (
                 is_string($appKey) &&
                 strlen(trim($appKey)) >= 16 &&
-                trim($appKey) !== 'your-secret-key'
+                trim($appKey) !== ''
             ) {
                 $this->success('APP_KEY: ตั้งค่าแล้ว');
                 $passed++;

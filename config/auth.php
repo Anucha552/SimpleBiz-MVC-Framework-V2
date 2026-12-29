@@ -13,7 +13,7 @@
 require_once __DIR__ . '/env.php';
 
 return [
-    'app_key' => env('APP_KEY', 'your-secret-key', 'string'),
+    'app_key' => env('APP_KEY', '', 'string'),
     'cookie_domain' => env('APP_COOKIE_DOMAIN', '', 'string'),
     'remember_samesite' => env('REMEMBER_SAMESITE', 'Lax', 'string'),
     'guest_redirect_to' => env('GUEST_REDIRECT_TO', '', 'string'),

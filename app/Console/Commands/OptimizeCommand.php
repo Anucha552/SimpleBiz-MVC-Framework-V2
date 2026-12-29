@@ -25,7 +25,7 @@ class OptimizeCommand extends BaseCommand
         $clear = new CacheClearCommand();
         $clear->handle([], $this->context); // เรียกใช้คำสั่ง CacheClearCommand เพื่อทำการลบ cache เก่า
 
-        $this->info("2. เตรียม cache (routes + config)...");
+        $this->info("2. เตรียม Route Cache...");
         $warm = new CacheWarmCommand();
         $warm->handle([], $this->context);
         $this->success("เตรียม cache สำเร็จ");

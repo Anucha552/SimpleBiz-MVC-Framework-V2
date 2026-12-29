@@ -6,7 +6,7 @@
  *
  * ตัวอย่างการใช้งาน:
  * ```php
- * $appName = config('app.key');
+ * $appName = config('app.name');
  * ```
  */
 

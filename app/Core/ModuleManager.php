@@ -99,9 +99,7 @@ final class ModuleManager
      */
     private function getAppMode(): string
     {
-        $mode = $_ENV['APP_MODE']
-            ?? getenv('APP_MODE')
-            ?: 'hybrid';
+        $mode = Config::get('app.mode', 'hybrid');
 
         $mode = strtolower(trim($mode));
 

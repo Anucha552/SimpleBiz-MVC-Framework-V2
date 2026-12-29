@@ -1,10 +1,10 @@
 <?php
 /**
  * คลาส Cache สำหรับจัดการ caching ในแอปพลิเคชัน
- * 
+ *
  * จุดประสงค์: จัดการ caching เพื่อเพิ่มความเร็วแอปพลิเคชัน เช่น การเก็บผลลัพธ์จากการคำนวณหรือการดึงข้อมูลจากฐานข้อมูล
  * Cache ควรใช้กับอะไร: การเก็บข้อมูลที่ต้องการเข้าถึงบ่อย ๆ เพื่อลดภาระการประมวลผลซ้ำ เช่น ผลลัพธ์จากการคิวรีฐานข้อมูล, การตั้งค่าระบบ, หรือข้อมูลที่คำนวณได้
- * 
+ *
  * ฟีเจอร์หลัก:
  * - บันทึกและดึงข้อมูลจาก cache
  * - ตั้งเวลาหมดอายุของ cache (TTL)
@@ -12,12 +12,12 @@
  * - Cache tags สำหรับการจัดกลุ่ม
  * - ตรวจสอบสถานะ cache
  * - รองรับการเพิ่มและลดค่าของ cache (สำหรับตัวเลข)
- * 
+ *
  * ตัวอย่างการใช้งานโดยรวม:
  * ```php
  * // ตั้งค่า cache
  * Cache::set('user_1', ['name' => 'John', 'age' => 30], 600);
- * 
+ *
  * // ดึงค่า cache
  * $user = Cache::get('user_1', ['name' => 'Default', 'age' => 0]);
  * ```
@@ -62,6 +62,11 @@ class Cache
     private const DEFAULT_TTL = 3600;
 
     /**
+     * ตรวจสอบว่าโหลด Cache Configuration แล้วหรือยัง
+     */
+    private static bool $configurationLoaded = false;
+
+    /**
      * ตั้งค่าโฟลเดอร์ cache สำหรับเก็บไฟล์ cache
      * จุดประสงค์: ให้ผู้ใช้กำหนดโฟลเดอร์เก็บ cache เองได้
      * setCacheDirectory() ควรใช้กับอะไร: การตั้งค่าโฟลเดอร์เก็บ cache ที่ต้องการใช้ในแอปพลิเคชัน
@@ -69,12 +74,14 @@ class Cache
      * ```php
      * Cache::setCacheDirectory('path/to/custom/cache');
      * ```
-     * 
+     *
      * @param string $dir กำหนดโฟลเดอร์เก็บ cache
      * @return void ไม่คืนค่าอะไร
      */
     public static function setCacheDirectory(string $dir): void
     {
+        self::loadConfiguration();
+
         // Accept both forward and back slashes when trimming (Windows/Unix)
         $trimmed = rtrim($dir, '/\\');
         self::$cacheDir = self::resolvePath($trimmed);
@@ -95,6 +102,8 @@ class Cache
      */
     public static function usePublicStorage(bool $usePublic = true): void
     {
+        self::loadConfiguration();
+
         $path = $usePublic ? 'public/storage/cache' : 'storage/cache';
         self::$cacheDir = self::resolvePath(rtrim($path, '/\\'));
         self::$cacheDirNormalized = true;
@@ -109,7 +118,7 @@ class Cache
      * ```php
      * Cache::set('user_1', ['name' => 'John', 'age' => 30], 600);
      * ```
-     * 
+     *
      * @param string $key กำหนดคีย์สำหรับเก็บข้อมูลใน cache
      * @param mixed $value กำหนดค่าที่จะเก็บใน cache
      * @param int $ttl กำหนดเวลาในการหมดอายุของ cache (วินาที), 0 หมายถึงไม่หมดอายุ
@@ -120,7 +129,7 @@ class Cache
         self::maybeGarbageCollect();
         self::maybeEnforceLimits();
         $filePath = self::getCacheFilePath($key);
-        
+
         // สร้างโฟลเดอร์ถ้ายังไม่มี
         if (!self::ensureCacheDirectory()) {
             return false;
@@ -149,7 +158,7 @@ class Cache
      * ```php
      * $user = Cache::get('user_1', ['name' => 'Default', 'age' => 0]);
      * ```
-     * 
+     *
      * @param string $key กำหนดคีย์สำหรับดึงข้อมูลจาก cache
      * @param mixed $default ค่าเริ่มต้นถ้าไม่มีใน cache
      * @return mixed คืนค่าข้อมูลจาก cache หรือค่าเริ่มต้นถ้าไม่มี
@@ -191,7 +200,7 @@ class Cache
      *     // มี cache
      * }
      * ```
-     * 
+     *
      * @param string $key กำหนดคีย์สำหรับตรวจสอบใน cache
      * @return bool คืนค่า true ถ้ามีข้อมูลใน cache และยังไม่หมดอายุ, คืนค่า false ถ้าไม่มีหรือหมดอายุ
      */
@@ -231,7 +240,7 @@ class Cache
      * ```php
      * Cache::forget('user_1');
      * ```
-     * 
+     *
      * @param string $key กำหนดคีย์สำหรับลบข้อมูลใน cache
      * @return bool คืนค่า true หากลบสำเร็จ, false หากไม่สำเร็จ
      */
@@ -256,7 +265,7 @@ class Cache
      *     return ['name' => 'John', 'age' => 30];
      * });
      * ```
-     * 
+     *
      * @param string $key กำหนดคีย์สำหรับดึงข้อมูลจาก cache
      * @param int $ttl กำหนดเวลาในการหมดอายุของ cache (วินาที), 0 หมายถึงไม่หมดอายุ
      * @param callable $callback ฟังก์ชัน callback สำหรับสร้างข้อมูลใหม่เมื่อไม่มีข้อมูลใน cache
@@ -288,7 +297,7 @@ class Cache
      *    return ['theme' => 'dark', 'language' => 'en'];
      * });
      * ```
-     * 
+     *
      * @param string $key กำหนดคีย์สำหรับดึงข้อมูลจาก cache
      * @param callable $callback ฟังก์ชัน callback สำหรับสร้างข้อมูลใหม่เมื่อไม่มีข้อมูลใน cache
      * @return mixed คืนค่าข้อมูลจาก cache หรือค่าที่สร้างใหม่
@@ -306,7 +315,7 @@ class Cache
      * ```php
      * $value = Cache::pull('session_token', 'default_token');
      * ```
-     * 
+     *
      * @param string $key กำหนดคีย์สำหรับดึงข้อมูลจาก cache
      * @param mixed $default ค่าที่จะคืนถ้าไม่มีข้อมูลใน cache
      * @return mixed คืนค่าข้อมูลจาก cache หรือค่าเริ่มต้นถ้าไม่มีข้อมูล
@@ -326,7 +335,7 @@ class Cache
      * ```php
      * Cache::forever('user_1', ['name' => 'John', 'age' => 30]);
      * ```
-     * 
+     *
      * @param string $key กำหนดคีย์สำหรับบันทึกข้อมูลใน cache
      * @param mixed $value ข้อมูลที่ต้องการบันทึกใน cache
      * @return bool คืนค่า true หากบันทึกสำเร็จ, false หากไม่สำเร็จ
@@ -344,7 +353,7 @@ class Cache
      * ```php
      * Cache::increment('counter');
      * ```
-     * 
+     *
      * @param string $key กำหนดคีย์สำหรับเพิ่มค่าใน cache
      * @param int $value จำนวนที่ต้องการเพิ่ม
      * @return int|bool คืนค่าค่าที่เพิ่มแล้ว หรือ false หากไม่สำเร็จ
@@ -409,7 +418,7 @@ class Cache
      * ```php
      * Cache::decrement('counter');
      * ```
-     * 
+     *
      * @param string $key กำหนดคีย์สำหรับลดค่าใน cache
      * @param int $value จำนวนที่ต้องการลด
      * @return int|bool คืนค่าค่าที่ลดแล้ว หรือ false หากไม่สำเร็จ
@@ -427,7 +436,7 @@ class Cache
      * ```php
      * Cache::flush();
      * ```
-     * 
+     *
      * @return bool คืนค่า true หากลบสำเร็จทั้งหมด, false หากมีข้อผิดพลาดเกิดขึ้น
      */
     public static function flush(): bool
@@ -461,7 +470,7 @@ class Cache
      * ```php
      * Cache::clearExpired();
      * ```
-     * 
+     *
      * @return int จำนวนไฟล์ที่ลบ
      */
     public static function clearExpired(): int
@@ -506,7 +515,7 @@ class Cache
      * ```php
      * Cache::forgetPattern('user_*');
      * ```
-     * 
+     *
      * @param string $pattern กำหนดรูปแบบของคีย์ที่ต้องการลบ
      * @return int จำนวนไฟล์ที่ลบ
      */
@@ -548,13 +557,13 @@ class Cache
      * ```php
      * $stats = Cache::stats();
      * ```
-     * 
+     *
      * @return array คืนค่าสถิติของ cache ประกอบด้วย:
      * - 'total_files': จำนวนไฟล์ cache ทั้งหมด
      * - 'total_size': ขนาดรวมของไฟล์ cache (ไบต์)
      * - 'total_size_formatted': ขนาดรวมของไฟล์ cache ในรูปแบบที่อ่านง่าย
      * - 'expired_files': จำนวนไฟล์ cache ที่หมดอายุ
-     * 
+     *
      */
     public static function stats(): array
     {
@@ -613,18 +622,62 @@ class Cache
      * ```php
      * Cache::setCacheLimits(100, 104857600); // จำกัดที่ 100 ไฟล์และ 100 MB
      * ```
-     * 
+     *
      * @param int|null $maxFiles กำหนดจำนวนไฟล์ cache สูงสุด (null = ไม่จำกัด)
      * @param int|null $maxTotalBytes กำหนดขนาดรวมสูงสุดของ cache (หน่วยไบต์, null = ไม่จำกัด)
       * @return void ไม่คืนค่าอะไร
      */
     public static function setCacheLimits(?int $maxFiles = null, ?int $maxTotalBytes = null): void
     {
+        self::loadConfiguration();
+
         self::$maxFiles = $maxFiles !== null ? max(0, $maxFiles) : null;
         self::$maxTotalBytes = $maxTotalBytes !== null ? max(0, $maxTotalBytes) : null;
     }
 
     // ========== Helper Methods ==========
+
+    /**
+     * โหลดค่า Application Cache Configuration เพียงครั้งเดียวต่อ Request
+     */
+    private static function loadConfiguration(): void
+    {
+        if (self::$configurationLoaded) {
+            return;
+        }
+
+        self::$configurationLoaded = true;
+
+        $config = Config::get('cache', []);
+
+        if (!is_array($config)) {
+            return;
+        }
+
+        // Cache Directory
+        $directory = $config['directory'] ?? null;
+
+        if (is_string($directory) && trim($directory) !== '') {
+            self::$cacheDir = trim($directory);
+            self::$cacheDirNormalized = false;
+        }
+
+        // Maximum Files
+        $maxFiles = $config['max_files'] ?? self::$maxFiles;
+
+        if (is_int($maxFiles) && $maxFiles >= 0) {
+            self::$maxFiles = $maxFiles;
+        }
+
+        // Maximum Total Bytes
+        $maxTotalBytes = $config['max_total_bytes'] ?? null;
+
+        if ($maxTotalBytes === null) {
+            self::$maxTotalBytes = null;
+        } elseif (is_numeric($maxTotalBytes) && $maxTotalBytes >= 0) {
+            self::$maxTotalBytes = (int) $maxTotalBytes;
+        }
+    }
 
     /**
      * รับ path ของไฟล์ cache
@@ -634,7 +687,7 @@ class Cache
      * ```php
      * $path = Cache::getCacheFilePath('user_1');
      * ```
-     * 
+     *
      * @param string $key กำหนดคีย์สำหรับสร้าง path ของไฟล์ cache
      * @return string คืนค่า path ของไฟล์ cache ที่สอดคล้องกับคีย์
      */
@@ -654,7 +707,7 @@ class Cache
      * ```php
      * Cache::ensureCacheDirectory();
      * ```
-     * 
+     *
      * @return bool คืนค่า true หากโฟลเดอร์มีอยู่และเขียนได้, false หากสร้างไม่สำเร็จ
      */
     private static function ensureCacheDirectory(): bool
@@ -678,7 +731,7 @@ class Cache
      * ```php
      * $isAbsolute = Cache::isAbsolutePath('/var/www/html');
      * ```
-     * 
+     *
      * @param string $path กำหนด path ที่ต้องการตรวจสอบ
      * @return bool คืนค่า true หากเป็น absolute path, false หากเป็น relative path
      */
@@ -701,7 +754,7 @@ class Cache
      * ```php
      * $absolutePath = Cache::resolvePath('storage/cache');
      * ```
-     * 
+     *
      * @param string $path กำหนด path ที่ต้องการแปลง
      * @return string คืนค่า path ที่เป็น absolute
      */
@@ -723,7 +776,7 @@ class Cache
      * ```php
      * $normalizedPath = Cache::normalizeDirectorySeparators('path/to/directory');
      * ```
-     * 
+     *
      * @param string $path กำหนด path ที่ต้องการแปลง
      * @return string คืนค่า path ที่ถูกแปลงให้ใช้ DIRECTORY_SEPARATOR และไม่มีเครื่องหมาย / หรือ \ ที่ส่วนท้าย
      */
@@ -741,11 +794,13 @@ class Cache
      * ```php
      * Cache::normalizeCacheDirectory();
      * ```
-     * 
+     *
      * @return void ไม่คืนค่าอะไร
      */
     private static function normalizeCacheDirectory(): void
     {
+        self::loadConfiguration();
+
         if (!self::$cacheDirNormalized) {
             self::$cacheDir = self::resolvePath(self::$cacheDir);
             self::$cacheDirNormalized = true;
@@ -760,7 +815,7 @@ class Cache
      * ```php
      * $cacheData = Cache::readCacheFile('path/to/cache/file.cache');
      * ```
-     * 
+     *
      * @param string $filePath กำหนด path ของไฟล์ cache
      * @return array|null คืนค่าอาร์เรย์ของข้อมูล cache หรือ null หากไม่สามารถอ่านได้
      */
@@ -792,7 +847,7 @@ class Cache
      * ```php
      * $readableSize = Cache::formatBytes(2048);
      * ```
-     * 
+     *
      * @param int $bytes กำหนดขนาดไฟล์เป็นไบต์
      * @return string คืนค่าขนาดไฟล์ในรูปแบบที่อ่านง่าย
      */
@@ -833,6 +888,8 @@ class Cache
      */
     private static function maybeEnforceLimits(): void
     {
+        self::loadConfiguration();
+
         if (self::$maxFiles === null && self::$maxTotalBytes === null) {
             return;
         }
@@ -871,7 +928,7 @@ class Cache
      * ```php
      * $allCache = Cache::all();
      * ```
-     * 
+     *
      * @return array คืนค่าข้อมูลทั้งหมดใน cache ในรูปแบบอาร์เรย์
      */
     public static function all(): array
@@ -927,7 +984,7 @@ class Cache
      * ```php
      * $deletedCount = Cache::clearOlderThan(3600); // ลบ cache ที่เก่ากว่า 1 ชั่วโมง
      * ```
-     * 
+     *
      * @param int $seconds กำหนดระยะเวลาเป็นวินาที
      * @return int คืนค่าจำนวนไฟล์ที่ถูกลบ
      */
@@ -971,7 +1028,7 @@ class Cache
      * ```php
      * Cache::reset();
      * ```
-     * 
+     *
      * @return void ไม่คืนค่าอะไร
      */
     public static function reset(): void
